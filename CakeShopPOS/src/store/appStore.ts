@@ -51,6 +51,8 @@ export const useAppStore = create<AppState>((set) => ({
   setIsOnline: (isOnline) => set({ isOnline }),
   setIsApiHealthy: (isApiHealthy) => set({ isApiHealthy }),
   logout: () => {
+    if(window.electronAPI) void window.electronAPI.logout()
+    else void fetch('http://127.0.0.1:5292/api/auth/logout', {method:'POST',credentials:'include'})
     useStockAlertStore.getState().resetSession()
     set({ currentUser: null })
   }

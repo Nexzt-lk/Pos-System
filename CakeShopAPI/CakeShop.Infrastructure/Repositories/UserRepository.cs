@@ -40,19 +40,8 @@ public class UserRepository : IUserRepository
         using var connection = _factory.CreateConnection();
         using var cmd = connection.CreateCommand();
         var clean = (email ?? string.Empty).Trim();
-        cmd.CommandText = "SELECT * FROM users WHERE LOWER(email) = LOWER($email) OR LOWER(email) LIKE LOWER($like) OR LOWER(role) = LOWER($email) LIMIT 1;";
+        cmd.CommandText = "SELECT * FROM users WHERE LOWER(email) = LOWER($email) LIMIT 1;";
         cmd.Parameters.AddWithValue("$email", clean);
-        cmd.Parameters.AddWithValue("$like", $"{clean}%");
-        using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? Map(reader) : null;
-    }
-
-    public async Task<User?> GetByPinAsync(string pin)
-    {
-        using var connection = _factory.CreateConnection();
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT * FROM users WHERE pin_hash = $pin AND is_active = 1 LIMIT 1;";
-        cmd.Parameters.AddWithValue("$pin", pin);
         using var reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync() ? Map(reader) : null;
     }
@@ -120,6 +109,7 @@ public class UserRepository : IUserRepository
         Email = r.IsDBNull(r.GetOrdinal("email")) ? null : r.GetString(r.GetOrdinal("email")),
         PinHash = r.GetString(r.GetOrdinal("pin_hash")),
         PasswordHash = r.IsDBNull(r.GetOrdinal("password_hash")) ? null : r.GetString(r.GetOrdinal("password_hash")),
+        CredentialResetRequired = r.GetInt32(r.GetOrdinal("credential_reset_required")) != 0,
         Role = r.GetString(r.GetOrdinal("role")),
         IsActive = r.GetInt32(r.GetOrdinal("is_active")) == 1,
         LastLogin = r.IsDBNull(r.GetOrdinal("last_login")) ? null : DateTime.Parse(r.GetString(r.GetOrdinal("last_login"))),

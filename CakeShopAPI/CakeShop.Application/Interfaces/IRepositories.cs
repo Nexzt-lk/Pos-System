@@ -61,7 +61,6 @@ public interface IUserRepository
     Task<List<User>> GetAllAsync(bool includeInactive = false);
     Task<User?> GetByIdAsync(string id);
     Task<User?> GetByEmailAsync(string email);
-    Task<User?> GetByPinAsync(string pin);
     Task AddAsync(User user);
     Task UpdateAsync(User user);
     Task DeleteAsync(string id);

@@ -8,6 +8,7 @@ public class User
     public string? Email { get; set; }
     public string PinHash { get; set; } = string.Empty;
     public string? PasswordHash { get; set; }
+    public bool CredentialResetRequired { get; set; } = true;
     public string Role { get; set; } = "cashier"; // "owner", "admin", "manager", "cashier"
     public bool IsActive { get; set; } = true;
     public DateTime? LastLogin { get; set; }

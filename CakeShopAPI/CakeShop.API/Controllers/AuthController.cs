@@ -1,3 +1,8 @@
+using CakeShop.Application.Interfaces;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using CakeShop.API.Security;
 using CakeShop.Application.DTOs;
 using CakeShop.Application.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -8,9 +13,19 @@ namespace CakeShop.API.Controllers;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
-    private readonly AuthService _auth;
+    private async Task StartSession(AuthResponseDto result)
+    {
+        var user = await HttpContext.RequestServices.GetRequiredService<IUserRepository>().GetByIdAsync(result.User!.Id);
+        if (user == null || string.IsNullOrWhiteSpace(user.ShopId)) throw new InvalidOperationException("Account has no assigned shop.");
+        var claims = new[] { new Claim(ClaimTypes.NameIdentifier,user.Id), new Claim(ClaimTypes.Role,user.Role), new Claim("shop",user.ShopId), new Claim("iss","nexzt-local-api"), new Claim("aud","nexzt-pos"), new Claim("credential_version",ApiSecurity.Fingerprint(user.PasswordHash,user.PinHash)) };
+        await HttpContext.SignInAsync(ApiSecurity.Scheme,new ClaimsPrincipal(new ClaimsIdentity(claims,ApiSecurity.Scheme)),new AuthenticationProperties { IsPersistent=false, ExpiresUtc=DateTimeOffset.UtcNow.AddHours(8) });
+    }
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout() { await HttpContext.SignOutAsync(ApiSecurity.Scheme); return NoContent(); }
+    private readonly IAuthService _auth;
 
-    public AuthController(AuthService auth)
+
+    public AuthController(IAuthService auth)
     {
         _auth = auth;
     }
@@ -26,21 +41,9 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>
-    /// Verifies 6-digit cashier PIN for fast POS lock/unlock
+    /// User login with username and password
     /// </summary>
-    [HttpPost("verify-pin")]
-    public async Task<IActionResult> VerifyPin([FromBody] VerifyPinRequest request)
-    {
-        var result = await _auth.VerifyPinAsync(request);
-        if (!result.Success)
-            return Unauthorized(new { message = result.Message ?? "Invalid PIN." });
-
-        return Ok(result);
-    }
-
-    /// <summary>
-    /// User login with Email/Password or PIN
-    /// </summary>
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
@@ -48,6 +51,7 @@ public class AuthController : ControllerBase
         if (!result.Success)
             return Unauthorized(new { message = result.Message ?? "Login failed." });
 
+        await StartSession(result);
         return Ok(result);
     }
 

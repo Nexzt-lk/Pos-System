@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState } from 'react'
 import {
-  KeyRound, Lock, Mail, Eye, EyeOff, RefreshCw,
-  ArrowRight, Delete, AlertTriangle, ShoppingCart,
+  Lock, UserRound, Eye, EyeOff, RefreshCw,
+  ArrowRight, AlertTriangle, ShoppingCart,
   Package, BarChart3, Users, Settings
 } from 'lucide-react'
 import { useAppStore } from '../../store/appStore'
@@ -12,7 +12,6 @@ import nexztStackedLogo from '../../assets/nexzt-logo-stacked.png'
 
 import { Shop } from '../../types/shop'
 
-type AuthMode = 'credentials' | 'passcode'
 
 export const KATUGASTOTA_SHOP: Shop = {
   id: 'b0000000-0000-0000-0000-000000000001',
@@ -38,217 +37,40 @@ export const POOJAPITIYA_SHOP: Shop = {
   is_active: true
 }
 
-interface OperatorProfile {
-  id: string
-  name: string
-  email: string
-  role: 'owner' | 'manager' | 'cashier'
-  roleTitle: string
-}
-
-const PRESET_OPERATORS: OperatorProfile[] = [
-  {
-    id: 'u0000000-0000-0000-0000-000000000003',
-    name: 'Cashier 01',
-    email: 'cashier1@wasanabakes.lk',
-    role: 'cashier',
-    roleTitle: 'Cashier 01'
-  },
-  {
-    id: 'u0000000-0000-0000-0000-000000000004',
-    name: 'Cashier 02',
-    email: 'cashier2@wasanabakes.lk',
-    role: 'cashier',
-    roleTitle: 'Cashier 02'
-  },
-  {
-    id: 'u0000000-0000-0000-0000-000000000002',
-    name: 'Sunil Jayasinghe',
-    email: 'manager@wasanabakes.lk',
-    role: 'manager',
-    roleTitle: 'Branch Manager'
-  },
-  {
-    id: 'u0000000-0000-0000-0000-000000000001',
-    name: 'Janaka Ariyarathna',
-    email: 'owner@wasanabakes.lk',
-    role: 'owner',
-    roleTitle: 'Store Owner'
-  },
-  {
-    id: 'u0000000-0000-0000-0000-000000000005',
-    name: 'Cashier 03',
-    email: 'branch2@wasanacake.com',
-    role: 'cashier',
-    roleTitle: 'Cashier 03'
-  }
-]
-
 export const LoginPage: React.FC = () => {
-  const [mode, setMode] = useState<AuthMode>('credentials')
-  const [selectedOperator] = useState<OperatorProfile | null>(PRESET_OPERATORS[0])
-  const [email, setEmail] = useState('cashier1@wasanabakes.lk')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(true)
-  const [passcode, setPasscode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
   const [isLoading, setIsLoading] = useState(false)
   const [emailFocused, setEmailFocused] = useState(false)
   const [passFocused, setPassFocused] = useState(false)
 
-  const currentShop = useAppStore((state) => state.currentShop)
   const currentTerminalId = useAppStore((state) => state.currentTerminalId)
   const setUser = useAppStore((state) => state.setUser)
   const setShop = useAppStore((state) => state.setShop)
 
-  // Verify PIN
-  const verifyPasscode = useCallback(async (code: string) => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      let loggedInUser: any = null
-      const isPoojapitiyaPin = code === '886655'
-
-      // 1. Electron IPC (Desktop App)
-      if (window.electronAPI) {
-        try {
-          const result = await window.electronAPI.dbQuery('auth:verify-pin', {
-            shopId: isPoojapitiyaPin ? POOJAPITIYA_SHOP.id : currentShop?.id,
-            pin: code,
-            operatorId: isPoojapitiyaPin ? 'u0000000-0000-0000-0000-000000000005' : selectedOperator?.id,
-            email: isPoojapitiyaPin ? 'branch2@wasanacake.com' : (selectedOperator?.email || email)
-          })
-          if (result?.success && result.user) {
-            loggedInUser = result.user
-            if (result.shop) {
-              setShop(result.shop)
-            }
-          } else if (result?.message) {
-            setError(result.message)
-          }
-        } catch (e) {
-          console.warn('IPC PIN verify error:', e)
-        }
-      }
-
-      // 2. Direct match for Poojapitiya PIN (886655)
-      if (!loggedInUser && isPoojapitiyaPin) {
-        const poojaOp = PRESET_OPERATORS.find((o) => o.id === 'u0000000-0000-0000-0000-000000000005') || PRESET_OPERATORS[4]
-        loggedInUser = {
-          id: poojaOp.id,
-          tenant_id: 'a0000000-0000-0000-0000-000000000001',
-          shop_id: POOJAPITIYA_SHOP.id,
-          name: poojaOp.name,
-          email: poojaOp.email,
-          role: poojaOp.role,
-          is_active: true
-        }
-        setShop(POOJAPITIYA_SHOP)
-      }
-
-      // 3. REST API (Web browser / any device connecting to backend / cloud)
-      if (!loggedInUser) {
-        try {
-          const apiRes = await authApi.verifyPin({
-            pin: code,
-            userId: selectedOperator?.id
-          })
-          if (apiRes?.success && apiRes.user) {
-            const returnedShopId = (apiRes.user as any).shopId || (apiRes.user as any).shop_id
-            const finalShopId = returnedShopId || (isPoojapitiyaPin ? POOJAPITIYA_SHOP.id : KATUGASTOTA_SHOP.id)
-            loggedInUser = {
-              ...apiRes.user,
-              tenant_id: (apiRes.user as any).tenantId || (apiRes.user as any).tenant_id || 'a0000000-0000-0000-0000-000000000001',
-              shop_id: finalShopId,
-              shopId: finalShopId
-            }
-          }
-        } catch (apiErr) {
-          console.warn('REST API PIN verify attempt:', apiErr)
-        }
-      }
-
-      // 4. Offline fallback verification (Current PIN: 843522 & default 123456)
-      if (!loggedInUser && (code === '843522' || code === '123456' || code === '112233')) {
-        const targetOp = selectedOperator || PRESET_OPERATORS[0]
-        const fallbackShop = isPoojapitiyaPin ? POOJAPITIYA_SHOP : KATUGASTOTA_SHOP
-        loggedInUser = {
-          id: targetOp.id,
-          tenant_id: fallbackShop.tenant_id,
-          shop_id: fallbackShop.id,
-          shopId: fallbackShop.id,
-          name: targetOp.name,
-          email: targetOp.email,
-          role: targetOp.role,
-          is_active: true
-        }
-      }
-
-      if (loggedInUser) {
-        const activeShop = (loggedInUser.shop_id === POOJAPITIYA_SHOP.id || loggedInUser.shopId === POOJAPITIYA_SHOP.id)
-          ? POOJAPITIYA_SHOP
-          : KATUGASTOTA_SHOP
-        setShop(activeShop)
-        setUser({ ...loggedInUser, shop_id: activeShop.id, shopId: activeShop.id })
-      } else {
-        setError('Invalid 6-digit PIN. Please check and try again.')
-        setPasscode('')
-      }
-    } catch (err: any) {
-      setError(err.message || 'Passcode verification failed')
-      setPasscode('')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [currentShop, selectedOperator, email, setUser, setShop])
-
-  // Keypad button press
-  const handlePasscodeKey = useCallback((digit: string) => {
-    if (passcode.length < 6 && !isLoading) {
-      setError(null)
-      const next = passcode + digit
-      setPasscode(next)
-      if (next.length === 6) {
-        verifyPasscode(next)
-      }
-    }
-  }, [passcode, isLoading, verifyPasscode])
-
-  // Physical keyboard support
-  useEffect(() => {
-    if (mode !== 'passcode') return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-
-      if (/^[0-9]$/.test(e.key)) {
-        e.preventDefault()
-        handlePasscodeKey(e.key)
-      } else if (e.key === 'Backspace') {
-        e.preventDefault()
-        setPasscode((p) => p.slice(0, -1))
-      } else if (e.key === 'Escape' || e.key === 'Delete') {
-        e.preventDefault()
-        setPasscode('')
-        setError(null)
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [mode, handlePasscodeKey])
+  const completeLogin = (result: any) => {
+    if (!result?.success || !result.user) throw new Error(result?.message || 'Login failed.')
+    const user = result.user
+    const shopId = user.shop_id || user.shopId
+    if (result.shop) setShop(result.shop)
+    else if (shopId === POOJAPITIYA_SHOP.id) setShop(POOJAPITIYA_SHOP)
+    else if (shopId === KATUGASTOTA_SHOP.id) setShop(KATUGASTOTA_SHOP)
+    setUser({ ...user, shop_id: shopId, shopId })
+  }
 
   // Password login handler
   const handleCredentialsLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
     setError(null)
     const cleanEmail = email.trim().toLowerCase()
-    const cleanPassword = password.trim()
+    const cleanPassword = password
 
     if (!cleanEmail) {
-      setFieldErrors({ email: 'Username or Email is required' })
+      setFieldErrors({ email: 'Username is required' })
       return
     }
     if (!cleanPassword) {
@@ -258,107 +80,10 @@ export const LoginPage: React.FC = () => {
 
     setIsLoading(true)
     try {
-      let loggedInUser: any = null
-
-      // 1. Electron IPC (Desktop App)
-      if (window.electronAPI) {
-        try {
-          const result = await window.electronAPI.dbQuery('auth:login-email', {
-            email: cleanEmail,
-            password: cleanPassword,
-            shopId: currentShop?.id
-          })
-          if (result?.success && result.user) {
-            loggedInUser = result.user
-            if (result.shop) {
-              setShop(result.shop)
-            }
-          } else if (result?.message) {
-            setError(result.message)
-          }
-        } catch (ipcErr) {
-          console.warn('IPC login attempt error:', ipcErr)
-        }
-      }
-
-      // 2. REST API (Web browser / any device connecting to backend / cloud)
-      if (!loggedInUser) {
-        try {
-          const apiRes = await authApi.login({
-            email: cleanEmail,
-            password: cleanPassword
-          })
-          if (apiRes?.success && apiRes.user) {
-            const returnedShopId = (apiRes.user as any).shopId || (apiRes.user as any).shop_id
-            const isPoojaEmail = cleanEmail.includes('branch2') || cleanEmail.includes('poojapitiya')
-            const finalShopId = returnedShopId || (isPoojaEmail ? POOJAPITIYA_SHOP.id : KATUGASTOTA_SHOP.id)
-            loggedInUser = {
-              ...apiRes.user,
-              tenant_id: (apiRes.user as any).tenantId || (apiRes.user as any).tenant_id || 'a0000000-0000-0000-0000-000000000001',
-              shop_id: finalShopId,
-              shopId: finalShopId
-            }
-          }
-        } catch (apiErr) {
-          console.warn('REST API login attempt:', apiErr)
-        }
-      }
-
-      // 3. Offline fallback login
-      if (!loggedInUser) {
-        const isPoojapitiya =
-          (cleanEmail === 'branch2@wasanacake.com' ||
-           cleanEmail === 'poojapitiya@wasanacake.com' ||
-           cleanEmail === 'branch2' ||
-           cleanEmail === 'poojapitiya') &&
-          (cleanPassword === '886655' || cleanPassword === '123456' || cleanPassword === 'cashier123')
-
-        const foundOp = isPoojapitiya
-          ? (PRESET_OPERATORS.find((o) => o.id === 'u0000000-0000-0000-0000-000000000005') || PRESET_OPERATORS[4])
-          : PRESET_OPERATORS.find(
-              (o) =>
-                o.email.toLowerCase() === cleanEmail ||
-                cleanEmail.startsWith(o.role) ||
-                cleanEmail.includes(o.name.toLowerCase().split(' ')[0])
-            )
-
-        const validRolePasswords: Record<string, string[]> = {
-          owner: ['JanakaW@2024!', 'owner123', '843522', '123456'],
-          manager: ['manager123', '843522', '123456'],
-          cashier: ['WB_Cash1#2024', 'WB_Cash2#2024', 'cashier123', '843522', '123456', '886655']
-        }
-
-        const isAllowed = isPoojapitiya || (foundOp && (
-          (validRolePasswords[foundOp.role] && validRolePasswords[foundOp.role].includes(cleanPassword)) ||
-          cleanPassword === '843522' ||
-          cleanPassword === '123456'
-        ))
-
-        if (foundOp && isAllowed) {
-          const isPooja = isPoojapitiya || foundOp.id === 'u0000000-0000-0000-0000-000000000005'
-          const fallbackShop = isPooja ? POOJAPITIYA_SHOP : KATUGASTOTA_SHOP
-          loggedInUser = {
-            id: foundOp.id,
-            tenant_id: fallbackShop.tenant_id,
-            shop_id: fallbackShop.id,
-            shopId: fallbackShop.id,
-            name: foundOp.name,
-            email: foundOp.email,
-            role: foundOp.role,
-            is_active: true
-          }
-        }
-      }
-
-      if (loggedInUser) {
-        const activeShop = (loggedInUser.shop_id === POOJAPITIYA_SHOP.id || loggedInUser.shopId === POOJAPITIYA_SHOP.id)
-          ? POOJAPITIYA_SHOP
-          : KATUGASTOTA_SHOP
-        setShop(activeShop)
-        setUser({ ...loggedInUser, shop_id: activeShop.id, shopId: activeShop.id })
-      } else if (!error) {
-        setError('Invalid Username or Password. Please try again.')
-      }
+      const result = window.electronAPI
+        ? await window.electronAPI.loginEmail({ email: cleanEmail, password: cleanPassword })
+        : await authApi.login({ username: cleanEmail, password: cleanPassword })
+      completeLogin(result)
     } catch (err: any) {
       setError(err.message || 'System authentication error')
     } finally {
@@ -373,11 +98,6 @@ export const LoginPage: React.FC = () => {
           0%, 100% { transform: translateX(0); }
           20%, 60% { transform: translateX(-6px); }
           40%, 80% { transform: translateX(6px); }
-        }
-        @keyframes pinPop {
-          0% { transform: scale(0.5); opacity: 0.5; }
-          60% { transform: scale(1.25); }
-          100% { transform: scale(1); opacity: 1; }
         }
         @keyframes spin {
           to { transform: rotate(360deg); }
@@ -617,41 +337,6 @@ export const LoginPage: React.FC = () => {
           text-align: center;
         }
 
-        /* Mode Switcher: Password vs PIN */
-        .nx-mode-switcher {
-          display: flex;
-          width: 100%;
-          background: #f1f5f9;
-          border-radius: 9999px;
-          padding: 3px;
-          margin-bottom: 16px;
-          gap: 4px;
-        }
-
-        .nx-mode-tab {
-          flex: 1;
-          height: 35px;
-          border-radius: 9999px;
-          border: none;
-          background: transparent;
-          cursor: pointer;
-          font-size: 12px;
-          font-weight: 600;
-          font-family: inherit;
-          color: #64748b;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 6px;
-          transition: all 0.2s ease;
-        }
-
-        .nx-mode-tab.active {
-          background: #0d7a46;
-          color: #ffffff;
-          box-shadow: 0 3px 10px rgba(13, 122, 70, 0.35);
-        }
-
         /* Error Notice */
         .nx-error-box {
           width: 100%;
@@ -831,31 +516,6 @@ export const LoginPage: React.FC = () => {
           padding: 0 10px;
         }
 
-        /* Quick PIN Shortcut Button */
-        .nx-social-btn {
-          width: 100%;
-          height: 42px;
-          background: #ffffff;
-          border: 1.5px solid #e2e8f0;
-          border-radius: 12px;
-          font-size: 12.5px;
-          font-weight: 600;
-          color: #334155;
-          font-family: inherit;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          transition: all 0.15s ease;
-        }
-
-        .nx-social-btn:hover {
-          background: #f8fafc;
-          border-color: #cbd5e1;
-          color: #0f172a;
-        }
-
         /* Card Footer */
         .nx-card-footer-text {
           margin-top: 16px;
@@ -872,87 +532,6 @@ export const LoginPage: React.FC = () => {
 
         .nx-admin-contact:hover {
           text-decoration: underline;
-        }
-
-        /* PIN Keypad Mode */
-        .nx-pin-box {
-          width: 100%;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-        }
-
-        .nx-pin-dots {
-          display: flex;
-          gap: 12px;
-          margin-bottom: 12px;
-        }
-
-        .nx-pin-dot {
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          border: 2px solid #cbd5e1;
-          background: #ffffff;
-          transition: all 0.2s ease;
-        }
-
-        .nx-pin-dot.filled {
-          background: #0d7a46;
-          border-color: #0d7a46;
-          box-shadow: 0 0 10px rgba(13, 122, 70, 0.5);
-          animation: pinPop 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-
-        .nx-pin-hint {
-          font-size: 11.5px;
-          color: #64748b;
-          margin-bottom: 12px;
-          min-height: 16px;
-        }
-
-        .nx-keypad-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 8px;
-          width: 100%;
-          max-width: 270px;
-        }
-
-        .nx-keypad-key {
-          height: 46px;
-          border: 1.5px solid #e2e8f0;
-          background: #ffffff;
-          border-radius: 12px;
-          font-size: 19px;
-          font-weight: 600;
-          color: #1e293b;
-          cursor: pointer;
-          font-family: inherit;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          transition: all 0.12s ease;
-          outline: none;
-        }
-
-        .nx-keypad-key:hover:not(:disabled) {
-          background: #f0fdf4;
-          border-color: #86efac;
-          color: #0d7a46;
-          transform: translateY(-1px);
-        }
-
-        .nx-keypad-key:active:not(:disabled) {
-          background: #dcfce7;
-        }
-
-        .nx-keypad-key.action {
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.04em;
-          color: #64748b;
-          background: #f8fafc;
         }
 
         /* Bottom Industry Tags in Right Panel */
@@ -1069,32 +648,6 @@ export const LoginPage: React.FC = () => {
               Log in to your NEXZT POS account • Terminal #{currentTerminalId || '01'}
             </p>
 
-            {/* Dual Mode Switcher: Password vs Quick PIN */}
-            <div className="nx-mode-switcher">
-              <button
-                type="button"
-                className={`nx-mode-tab ${mode === 'credentials' ? 'active' : ''}`}
-                onClick={() => {
-                  setMode('credentials')
-                  setError(null)
-                }}
-              >
-                <Lock size={14} />
-                <span>Password</span>
-              </button>
-              <button
-                type="button"
-                className={`nx-mode-tab ${mode === 'passcode' ? 'active' : ''}`}
-                onClick={() => {
-                  setMode('passcode')
-                  setError(null)
-                }}
-              >
-                <KeyRound size={14} />
-                <span>Quick PIN</span>
-              </button>
-            </div>
-
             {/* Error Message */}
             {error && (
               <div className="nx-error-box">
@@ -1104,16 +657,15 @@ export const LoginPage: React.FC = () => {
             )}
 
             {/* Password Login Mode */}
-            {mode === 'credentials' && (
-              <form onSubmit={handleCredentialsLogin} style={{ width: '100%' }}>
+            <form onSubmit={handleCredentialsLogin} style={{ width: '100%' }}>
                 <div className="nx-input-container">
                   {/* Email or Username */}
                   <div className={`nx-mockup-input-pill ${emailFocused ? 'focused' : ''} ${fieldErrors.email ? 'error' : ''}`}>
-                    <Mail size={16} color={emailFocused ? '#0d7a46' : '#94a3b8'} style={{ marginRight: 12, flexShrink: 0 }} />
+                    <UserRound size={16} color={emailFocused ? '#0d7a46' : '#94a3b8'} style={{ marginRight: 12, flexShrink: 0 }} />
                     <input
                       type="text"
                       className="nx-input-native"
-                      placeholder="Email or Username"
+                      placeholder="Username"
                       value={email}
                       onChange={(e) => {
                         setEmail(e.target.value)
@@ -1164,15 +716,6 @@ export const LoginPage: React.FC = () => {
                     />
                     <span>Remember me</span>
                   </label>
-                  <span
-                    className="nx-forgot-link"
-                    onClick={() => {
-                      setMode('passcode')
-                      setError(null)
-                    }}
-                  >
-                    Forgot password?
-                  </span>
                 </div>
 
                 {/* Primary Log In Button */}
@@ -1190,93 +733,7 @@ export const LoginPage: React.FC = () => {
                   )}
                 </button>
 
-                {/* Divider */}
-                <div className="nx-or-divider">
-                  <span>or</span>
-                </div>
-
-                {/* Quick PIN Shortcut */}
-                <button
-                  type="button"
-                  className="nx-social-btn"
-                  onClick={() => {
-                    setMode('passcode')
-                    setError(null)
-                  }}
-                >
-                  <KeyRound size={15} color="#0d7a46" />
-                  <span>Sign in with 6-Digit Cashier PIN</span>
-                </button>
               </form>
-            )}
-
-            {/* Quick PIN Keypad Mode */}
-            {mode === 'passcode' && (
-              <div className="nx-pin-box">
-                <div className="nx-pin-dots">
-                  {[0, 1, 2, 3, 4, 5].map((index) => (
-                    <div
-                      key={index}
-                      className={`nx-pin-dot ${index < passcode.length ? 'filled' : ''}`}
-                    />
-                  ))}
-                </div>
-
-                <div className="nx-pin-hint">
-                  {isLoading ? (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0d7a46' }}>
-                      <RefreshCw size={13} style={{ animation: 'spin 0.8s linear infinite' }} />
-                      Verifying PIN...
-                    </span>
-                  ) : passcode.length === 0 ? (
-                    'Enter 6-digit Operator PIN'
-                  ) : (
-                    <span style={{ color: '#0d7a46', fontWeight: 600 }}>{passcode.length} / 6 digits entered</span>
-                  )}
-                </div>
-
-                <div className="nx-keypad-grid">
-                  {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-                    <button
-                      key={digit}
-                      type="button"
-                      className="nx-keypad-key"
-                      onClick={() => handlePasscodeKey(digit)}
-                      disabled={isLoading}
-                    >
-                      {digit}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="nx-keypad-key action"
-                    onClick={() => {
-                      setPasscode('')
-                      setError(null)
-                    }}
-                    disabled={isLoading || passcode.length === 0}
-                  >
-                    CLEAR
-                  </button>
-                  <button
-                    type="button"
-                    className="nx-keypad-key"
-                    onClick={() => handlePasscodeKey('0')}
-                    disabled={isLoading}
-                  >
-                    0
-                  </button>
-                  <button
-                    type="button"
-                    className="nx-keypad-key action"
-                    onClick={() => setPasscode((p) => p.slice(0, -1))}
-                    disabled={isLoading || passcode.length === 0}
-                  >
-                    <Delete size={17} />
-                  </button>
-                </div>
-              </div>
-            )}
 
             {/* Card Footer */}
             <div className="nx-card-footer-text">
