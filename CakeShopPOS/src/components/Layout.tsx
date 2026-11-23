@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart, Cake, Package, BarChart3,
-  Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt
+  Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt, Users, UserRound
 } from 'lucide-react'
 import { useAppStore } from '../store/appStore'
 import { useStockAlertStore } from '../store/stockAlertStore'
@@ -54,6 +54,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
           tenant_id: 'a0000000-0000-0000-0000-000000000001',
           name: shop.name || 'Wasana Cake - Katugastota',
           branch_code: shop.branchCode || 'B1',
+          shop_code: shop.shopCode,
           address: shop.address || 'Horana Wasana Bakers Galagedara Road Katugastota',
           phone: shop.phone || '071-1172201',
           currency: shop.currency || 'LKR',
@@ -86,12 +87,13 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
   }, [currentUser?.id, currentShop?.id])
 
   const allNavItems = [
-    { id: 'pos', label: 'Counter POS', icon: ShoppingCart, roles: ['owner', 'admin', 'manager', 'cashier'] },
-    { id: 'products', label: 'Products', icon: Cake, roles: ['owner', 'admin', 'manager', 'cashier'] },
+    { id: 'pos', label: 'Counter POS', icon: ShoppingCart, roles: ['owner', 'admin', 'manager', 'cashier', 'staff'] },
+    { id: 'products', label: 'Products', icon: Cake, roles: ['owner', 'admin', 'manager', 'cashier', 'staff'] },
     { id: 'inventory', label: 'Inventory', icon: Package, roles: ['owner', 'admin', 'manager', 'cashier'] },
-    { id: 'orders', label: 'Daily Orders', icon: ReceiptText, roles: ['owner', 'admin', 'manager', 'cashier'] },
+    { id: 'orders', label: 'Daily Orders', icon: ReceiptText, roles: ['owner', 'admin', 'manager', 'cashier', 'staff'] },
     { id: 'expenses', label: 'Expenses', icon: Receipt, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['owner', 'admin', 'manager'] },
+    { id: 'users', label: 'User Management', icon: Users, roles: ['owner'] },
     { id: 'settings', label: 'Settings', icon: Settings, roles: ['owner', 'admin'] },
   ]
 
@@ -130,11 +132,11 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
     owner: { label: 'Owner', bg: '#16a34a' },
     admin: { label: 'Admin', bg: '#16a34a' },
     manager: { label: 'Manager', bg: '#0f172a' },
-    cashier: { label: 'Cashier', bg: '#475569' }
+    cashier: { label: 'Cashier', bg: '#475569' },
+    staff: { label: 'Staff', bg: '#64748b' }
   }
 
   const roleInfo = roleLabels[userRole] || { label: 'Cashier', bg: '#475569' }
-  const initials = currentUser?.name?.split(' ').map((n: string) => n[0]).slice(0, 2).join('') || 'CX'
 
   return (
     <div className="pos-layout">
@@ -224,11 +226,10 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
 
         {/* User Session */}
         <div className="sidebar-user">
-          <div className="user-avatar" style={{ backgroundColor: roleInfo.bg }}>{initials}</div>
+          <div className="user-avatar" style={{ color: roleInfo.bg }} title={currentUser?.name || roleInfo.label}><UserRound size={20} aria-hidden="true" /></div>
           {!isSidebarCollapsed && (
             <div className="user-info">
-              <div className="user-name">{currentUser?.name || 'Cashier'}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <span style={{
                   fontSize: 10,
                   fontWeight: 700,
@@ -242,7 +243,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
               </div>
             </div>
           )}
-          <button className="logout-btn" title="Lock Counter / Logout" onClick={logout}>
+          <button className="logout-btn" title="Logout" aria-label="Logout" onClick={logout}>
             <LogOut size={15} />
           </button>
         </div>

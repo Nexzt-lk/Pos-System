@@ -7,6 +7,7 @@ import { ProductsPage } from './features/products/ProductsPage'
 import { InventoryPage } from './features/inventory/InventoryPage'
 import { ReportsPage } from './features/reports/ReportsPage'
 import { ExpensesPage } from './features/expenses/ExpensesPage'
+import { UserManagementPage } from './features/users/UserManagementPage'
 import { OrdersPage } from './features/orders/OrdersPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { OpeningFloatModal } from './components/OpeningFloatModal'
@@ -23,8 +24,8 @@ export const App: React.FC = () => {
 
   // Initial startup sync on mount (only once on app launch)
   useEffect(() => {
-    if (typeof window !== 'undefined' && (window as any).electronAPI?.triggerSync) {
-      (window as any).electronAPI.triggerSync().catch(() => {})
+    if (typeof window !== 'undefined' && window.electronAPI?.triggerSync) {
+      window.electronAPI.triggerSync().catch(() => {})
     }
   }, [])
 
@@ -38,7 +39,7 @@ export const App: React.FC = () => {
 
     const checkFloat = async () => {
       try {
-        const api = (window as any).electronAPI
+        const api = window.electronAPI
         if (!api?.getTodayCashSession) {
           // Not in Electron (web/dev mode) — skip check
           setFloatChecked(true)
@@ -60,7 +61,7 @@ export const App: React.FC = () => {
   }, [currentUser?.id])
 
   const handleFloatConfirm = async (amount: number, notes: string) => {
-    const api = (window as any).electronAPI
+    const api = window.electronAPI
     const terminalId = currentTerminalId || 'T1'
     const shopId = (currentUser as any)?.shop_id || (currentUser as any)?.shopId || 'b0000000-0000-0000-0000-000000000001'
     await api.createCashSession({
@@ -91,10 +92,11 @@ export const App: React.FC = () => {
 
   // Role Permissions Matrix
   const rolePermissions: Record<string, string[]> = {
-    owner: ['pos', 'orders', 'products', 'inventory', 'reports', 'expenses', 'settings'],
+    owner: ['pos', 'orders', 'products', 'inventory', 'reports', 'expenses', 'users', 'settings'],
     admin: ['pos', 'orders', 'products', 'inventory', 'reports', 'expenses', 'settings'],
     manager: ['pos', 'orders', 'products', 'inventory', 'reports', 'expenses'],
-    cashier: ['pos', 'orders', 'products', 'inventory', 'expenses']
+    cashier: ['pos', 'orders', 'products', 'inventory', 'expenses'],
+    staff: ['pos', 'orders', 'products']
   }
 
   const allowedTabs = rolePermissions[userRole] || ['pos']
@@ -136,6 +138,7 @@ export const App: React.FC = () => {
       case 'inventory': return <InventoryPage />
       case 'reports': return <ReportsPage />
       case 'expenses': return <ExpensesPage />
+      case 'users': return <UserManagementPage />
       case 'settings': return <SettingsPage />
       default: return <POSPage />
     }
