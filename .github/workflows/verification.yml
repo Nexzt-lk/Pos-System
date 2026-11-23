@@ -1,0 +1,28 @@
+name: Application verification
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: CakeShopPOS/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: npm ci
+        working-directory: CakeShopPOS
+      - run: npm run typecheck
+        working-directory: CakeShopPOS
+      - run: npm test
+        working-directory: CakeShopPOS
+      - run: npm run build
+        working-directory: CakeShopPOS
+      - run: dotnet build CakeShopAPI/CakeShop.API/CakeShop.API.csproj --configuration Release
