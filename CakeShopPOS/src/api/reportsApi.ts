@@ -1,3 +1,4 @@
+import type { OrderDto } from './ordersApi'
 import { apiClient } from './apiClient'
 
 export interface TopProductDto {
@@ -20,6 +21,9 @@ export interface PaymentBreakdownDto {
   cardAmount: number
   cardCount: number
   cardPercentage: number
+  transferAmount?: number
+  transferCount?: number
+  transferPercentage?: number
 }
 
 export interface CategorySalesDto {
@@ -37,10 +41,17 @@ export interface PeakHourDto {
 }
 
 export interface SalesReportDto {
-  period: 'Daily' | 'Weekly' | 'Monthly' | number
+  period: 'Daily' | 'Weekly' | 'Monthly' | 'Custom' | number
   fromDate: string
   toDate: string
   orderCount: number
+  startDate: string
+  endDate: string
+  previousSales: number
+  previousOrderCount: number
+  totalSubtotal: number
+  itemBreakdown: Array<{ productId: string; productName: string; itemCode: string; categoryName: string; averageUnitPrice: number; averageCostPrice: number; quantity: number; discount: number; revenue: number; cost: number }>
+  totalItemsSold: number
   totalSales: number
   totalDiscount: number
   totalTax: number
@@ -52,14 +63,15 @@ export interface SalesReportDto {
   categoryBreakdown?: CategorySalesDto[]
   peakSlot?: PeakHourDto
   topProducts: TopProductDto[]
+  timeline: Array<{label:string;date?:string;hour?:string;revenue:number;orders:number;discount:number;avgTicket:number}>
   dailyBreakdown: DailyBreakdownDto[]
-  recentOrders?: any[]
+  recentOrders?: OrderDto[]
 }
 
 export const reportsApi = {
-  getSalesReport: (period: 'daily' | 'weekly' | 'monthly' = 'daily', date?: string): Promise<SalesReportDto> => {
+  getSalesReport: (period: 'daily' | 'weekly' | 'monthly' | 'custom' = 'daily', date?: string, startDate?: string, endDate?: string): Promise<SalesReportDto> => {
     return apiClient.get<SalesReportDto>('/reports/sales', {
-      params: { period, date }
+      params: { period, date, startDate, endDate }
     })
   }
 }
