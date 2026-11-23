@@ -1,3 +1,5 @@
+import { useProductCatalog } from '../products/useProductCatalog'
+import type { CheckoutOrder } from '../../api/checkoutApi'
 import React, { useState, useEffect } from 'react'
 import { ProductGrid } from './ProductGrid'
 import { Cart } from './Cart'
@@ -6,9 +8,7 @@ import { ReceiptModal } from './ReceiptModal'
 import { DiscountModal } from './DiscountModal'
 import { ProductQuantityModal } from './ProductQuantityModal'
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal'
-import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
-import { productsApi } from '../../api/productsApi'
-import { categoriesApi } from '../../api/categoriesApi'
+import { Product } from '../../types/product'
 import { useCartStore, CartItem as CartItemType } from '../../store/cartStore'
 import { useAppStore } from '../../store/appStore'
 import { message } from 'antd'
@@ -19,9 +19,7 @@ export const POSPage: React.FC = () => {
   const clearCart = useCartStore((state) => state.clearCart)
   const cartItems = useCartStore((state) => state.items)
 
-  const [products, setProducts] = useState<Product[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const {products,categories,isLoading,error,loadData:loadMenuData} = useProductCatalog(currentShop?.id)
 
   // Quantity / Weight modal state
   const [isQtyModalOpen, setIsQtyModalOpen] = useState(false)
@@ -32,43 +30,7 @@ export const POSPage: React.FC = () => {
   const [isDiscountOpen, setIsDiscountOpen] = useState(false)
   const [isReceiptOpen, setIsReceiptOpen] = useState(false)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
-  const [completedOrder, setCompletedOrder] = useState<any | null>(null)
-
-  // Fetch local products & categories on load or branch change
-  const loadMenuData = async () => {
-    if (!currentShop) return
-    setIsLoading(true)
-    try {
-      const [rawProds, rawCats] = await Promise.all([
-        productsApi.getAll(false, currentShop.id).catch(() => []),
-        categoriesApi.getAll().catch(() => [])
-      ])
-
-      const cats = rawCats.map((c) => normalizeCategory(c, currentShop.id))
-      const catMap = new Map(cats.map((c) => [c.id, c]))
-
-      const prods = rawProds.map((p) => {
-        const norm = normalizeProduct(p, currentShop.id)
-        if (norm.category_id && catMap.has(norm.category_id)) {
-          const cat = catMap.get(norm.category_id)!
-          norm.category_name = cat.name
-          norm.category_color = cat.color
-        }
-        return norm
-      })
-
-      setProducts(prods)
-      setCategories(cats)
-    } catch (err) {
-      console.error('Failed to load menu:', err)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    loadMenuData()
-  }, [currentShop?.id])
+  const [completedOrder, setCompletedOrder] = useState<CheckoutOrder | null>(null)
 
   // Open quantity/weight selection dialog when user clicks or scans an item
   const handleProductSelect = (product: Product) => {
@@ -172,12 +134,17 @@ export const POSPage: React.FC = () => {
   return (
     <div style={{ display: 'flex', height: '100%', width: '100%', overflow: 'hidden' }}>
       {/* 🍰 Left Product Catalog Grid */}
+      <div style={{display:'flex',flexDirection:'column',flex:1,minWidth:0,minHeight:0}}>
+        {error && <div role="alert" style={{padding:12,color:'#991b1b',background:'#fef2f2'}}>
+          Unable to refresh products: {error}. <button type="button" disabled={isLoading} onClick={() => void loadMenuData()}>Retry</button>
+        </div>}
       <ProductGrid
         products={products}
         categories={categories}
         onAddToCart={handleProductSelect}
         isLoading={isLoading}
       />
+      </div>
 
       {/* 🧾 Right Active Bill Cart Panel */}
       <Cart

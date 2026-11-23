@@ -65,7 +65,7 @@ export const OrdersPage: React.FC = () => {
       let fetchedOrders: OrderDto[] = []
       if (window.electronAPI) {
         try {
-          const res = await window.electronAPI.dbQuery('db:get-orders', {
+          const res = await window.electronAPI.getOrders({
             shopId: branchId !== 'all' ? branchId : undefined,
             dateStr: dateKey,
             limit: 500

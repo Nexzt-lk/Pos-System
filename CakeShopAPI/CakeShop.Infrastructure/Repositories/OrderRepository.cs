@@ -8,33 +8,11 @@ namespace CakeShop.Infrastructure.Repositories;
 
 public class OrderRepository : IOrderRepository
 {
-    private readonly SqliteConnectionFactory _factory;
-    public OrderRepository(SqliteConnectionFactory factory) => _factory = factory;
+    private readonly ISqliteConnectionFactory _factory;
+    public OrderRepository(ISqliteConnectionFactory factory) => _factory = factory;
 
-    // Format: {TERMINAL}-{YYYYMMDD}-{SEQ:0000}, sequence resets daily per terminal.
-    public async Task<string> GetNextOrderNumberAsync(string terminalId)
+    internal static async Task SaveAsync(SqliteConnection connection, SqliteTransaction transaction, Order order)
     {
-        var datePart = DateTime.UtcNow.ToString("yyyyMMdd");
-        var prefix = $"{terminalId}-{datePart}-";
-
-        using var connection = _factory.CreateConnection();
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM orders WHERE order_no LIKE $pattern;";
-        cmd.Parameters.AddWithValue("$pattern", $"{prefix}%");
-        var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-
-        return $"{prefix}{(count + 1):D4}";
-    }
-
-    // Saves the order, its line items, and its payment(s) in a single transaction —
-    // if anything fails, nothing is partially written.
-    public async Task AddAsync(Order order)
-    {
-        using var connection = _factory.CreateConnection();
-        using var transaction = connection.BeginTransaction();
-
-        try
-        {
             using (var cmd = connection.CreateCommand())
             {
                 cmd.Transaction = transaction;
@@ -104,13 +82,6 @@ public class OrderRepository : IOrderRepository
                 await cmd.ExecuteNonQueryAsync();
             }
 
-            transaction.Commit();
-        }
-        catch
-        {
-            transaction.Rollback();
-            throw;
-        }
     }
 
     public async Task<Order?> GetByIdAsync(string id)
@@ -151,20 +122,21 @@ public class OrderRepository : IOrderRepository
         return order;
     }
 
-    public async Task<List<Order>> GetByDateRangeAsync(DateTime fromUtc, DateTime toUtc, string? shopId = null)
+    public async Task<List<Order>> GetByDateRangeAsync(DateTime fromUtc, DateTime toUtc, string? shopId = null, int limit = 1000)
     {
         using var connection = _factory.CreateConnection();
         var orders = new List<Order>();
 
         using (var cmd = connection.CreateCommand())
         {
-            var sql = "SELECT * FROM orders WHERE created_at BETWEEN $from AND $to";
+            var sql = "SELECT * FROM orders WHERE julianday(created_at) >= julianday($from) AND julianday(created_at) < julianday($to)";
             if (!string.IsNullOrWhiteSpace(shopId))
             {
                 sql += " AND shop_id = $shopId";
                 cmd.Parameters.AddWithValue("$shopId", shopId);
             }
-            sql += " ORDER BY created_at DESC;";
+            sql += " ORDER BY julianday(created_at) DESC LIMIT $limit;";
+            cmd.Parameters.AddWithValue("$limit", Math.Clamp(limit,1,1000));
             cmd.CommandText = sql;
             cmd.Parameters.AddWithValue("$from", fromUtc.ToString("o"));
             cmd.Parameters.AddWithValue("$to", toUtc.ToString("o"));
@@ -173,8 +145,7 @@ public class OrderRepository : IOrderRepository
                 orders.Add(MapOrder(reader));
         }
 
-        foreach (var order in orders)
-            await AttachItemsAndPayments(connection, order);
+        await AttachMany(connection, orders);
 
         return orders;
     }
@@ -194,78 +165,87 @@ public class OrderRepository : IOrderRepository
             }
             sql += " ORDER BY created_at DESC LIMIT $limit;";
             cmd.CommandText = sql;
-            cmd.Parameters.AddWithValue("$limit", limit);
+            cmd.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 1000));
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
                 orders.Add(MapOrder(reader));
         }
 
-        foreach (var order in orders)
-            await AttachItemsAndPayments(connection, order);
+        await AttachMany(connection, orders);
 
         return orders;
     }
 
-    private static async Task AttachItemsAndPayments(SqliteConnection connection, Order order)
+    internal static Task AttachItemsAndPayments(SqliteConnection connection, Order order, SqliteTransaction? transaction = null)
+        => AttachMany(connection, new List<Order> { order }, transaction);
+
+    private static async Task AttachMany(SqliteConnection connection, List<Order> orders, SqliteTransaction? transaction = null)
     {
+        var lookup = orders.ToDictionary(o => o.Id);
+        foreach (var batch in orders.Chunk(400))
+        {
+            var ids = string.Join(",", Enumerable.Range(0, batch.Length).Select(i => $"$p{i}"));
         using (var cmd = connection.CreateCommand())
         {
-            cmd.CommandText = "SELECT * FROM order_items WHERE order_id = $orderId;";
-            cmd.Parameters.AddWithValue("$orderId", order.Id);
+            cmd.Transaction = transaction;
+            cmd.CommandText = $"SELECT * FROM order_items WHERE order_id IN ({ids});";
+            for (int i = 0; i < batch.Length; i++) cmd.Parameters.AddWithValue($"$p{i}", batch[i].Id);
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                order.Items.Add(new OrderItem
+                lookup[reader.GetString(reader.GetOrdinal("order_id"))].Items.Add(new OrderItem
                 {
                     Id = reader.GetString(reader.GetOrdinal("id")),
-                    OrderId = order.Id,
+                    OrderId = reader.GetString(reader.GetOrdinal("order_id")),
                     ProductId = reader.GetString(reader.GetOrdinal("product_id")),
                     ProductName = reader.GetString(reader.GetOrdinal("product_name")),
                     ItemCode = reader.IsDBNull(reader.GetOrdinal("item_code")) ? null : reader.GetString(reader.GetOrdinal("item_code")),
-                    UnitPrice = Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("unit_price"))),
-                    CostPrice = reader.IsDBNull(reader.GetOrdinal("cost_price")) ? null : Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("cost_price"))),
-                    Quantity = Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("quantity"))),
-                    Discount = Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("discount"))),
-                    Subtotal = Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("subtotal")))
+                    UnitPrice = reader.GetDecimal(reader.GetOrdinal("unit_price")),
+                    CostPrice = reader.IsDBNull(reader.GetOrdinal("cost_price")) ? null : reader.GetDecimal(reader.GetOrdinal("cost_price")),
+                    Quantity = reader.GetDecimal(reader.GetOrdinal("quantity")),
+                    Discount = reader.GetDecimal(reader.GetOrdinal("discount")),
+                    Subtotal = reader.GetDecimal(reader.GetOrdinal("subtotal"))
                 });
             }
         }
 
         using (var cmd = connection.CreateCommand())
         {
-            cmd.CommandText = "SELECT * FROM payments WHERE order_id = $orderId;";
-            cmd.Parameters.AddWithValue("$orderId", order.Id);
+            cmd.Transaction = transaction;
+            cmd.CommandText = $"SELECT * FROM payments WHERE order_id IN ({ids});";
+            for (int i = 0; i < batch.Length; i++) cmd.Parameters.AddWithValue($"$p{i}", batch[i].Id);
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                order.Payments.Add(new Payment
+                lookup[reader.GetString(reader.GetOrdinal("order_id"))].Payments.Add(new Payment
                 {
                     Id = reader.GetString(reader.GetOrdinal("id")),
-                    OrderId = order.Id,
+                    OrderId = reader.GetString(reader.GetOrdinal("order_id")),
                     Method = reader.GetString(reader.GetOrdinal("method")),
-                    Amount = Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("amount"))),
-                    CashGiven = reader.IsDBNull(reader.GetOrdinal("cash_given")) ? null : Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("cash_given"))),
-                    ChangeGiven = reader.IsDBNull(reader.GetOrdinal("change_given")) ? null : Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("change_given"))),
+                    Amount = reader.GetDecimal(reader.GetOrdinal("amount")),
+                    CashGiven = reader.IsDBNull(reader.GetOrdinal("cash_given")) ? null : reader.GetDecimal(reader.GetOrdinal("cash_given")),
+                    ChangeGiven = reader.IsDBNull(reader.GetOrdinal("change_given")) ? null : reader.GetDecimal(reader.GetOrdinal("change_given")),
                     ReferenceNo = reader.IsDBNull(reader.GetOrdinal("reference_no")) ? null : reader.GetString(reader.GetOrdinal("reference_no"))
                 });
             }
         }
+        }
     }
 
-    private static Order MapOrder(SqliteDataReader r) => new()
+    internal static Order MapOrder(SqliteDataReader r) => new()
     {
         Id = r.GetString(r.GetOrdinal("id")),
         ShopId = r.IsDBNull(r.GetOrdinal("shop_id")) ? "b0000000-0000-0000-0000-000000000001" : r.GetString(r.GetOrdinal("shop_id")),
         OrderNo = r.GetString(r.GetOrdinal("order_no")),
         CashierId = r.IsDBNull(r.GetOrdinal("cashier_id")) ? null : r.GetString(r.GetOrdinal("cashier_id")),
-        Subtotal = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("subtotal"))),
+        Subtotal = r.GetDecimal(r.GetOrdinal("subtotal")),
         DiscountType = r.IsDBNull(r.GetOrdinal("discount_type")) ? null : r.GetString(r.GetOrdinal("discount_type")),
-        DiscountAmount = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("discount_amount"))),
-        TaxAmount = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("tax_amount"))),
-        TotalAmount = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("total_amount"))),
+        DiscountAmount = r.GetDecimal(r.GetOrdinal("discount_amount")),
+        TaxAmount = r.GetDecimal(r.GetOrdinal("tax_amount")),
+        TotalAmount = r.GetDecimal(r.GetOrdinal("total_amount")),
         Status = r.GetString(r.GetOrdinal("status")),
         Note = r.IsDBNull(r.GetOrdinal("note")) ? null : r.GetString(r.GetOrdinal("note")),
-        CreatedAt = DateTime.Parse(r.GetString(r.GetOrdinal("created_at"))),
+        CreatedAt = CakeShop.Application.Services.BusinessTime.ParseUtc(r.GetString(r.GetOrdinal("created_at"))),
         LocalId = r.IsDBNull(r.GetOrdinal("local_id")) ? string.Empty : r.GetString(r.GetOrdinal("local_id")),
         SyncStatus = r.IsDBNull(r.GetOrdinal("sync_status")) ? "pending" : r.GetString(r.GetOrdinal("sync_status"))
     };

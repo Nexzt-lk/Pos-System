@@ -2,16 +2,16 @@ import React, { useState, useEffect, useRef } from 'react'
 import { X, Banknote, CreditCard, Building2, CheckCircle2 } from 'lucide-react'
 import { useCartStore } from '../../store/cartStore'
 import { useAppStore } from '../../store/appStore'
-import { formatCurrency, generateOrderNumber } from '../../lib/formatters'
+import { formatCurrency } from '../../lib/formatters'
 import { PaymentMethod } from '../../types/order'
-import { ordersApi, CreateSaleRequest } from '../../api/ordersApi'
+import { checkoutApi, CheckoutOrder } from '../../api/checkoutApi'
 import { v4 as uuidv4 } from 'uuid'
 import { message } from 'antd'
 
 interface PaymentModalProps {
   isOpen: boolean
   onClose: () => void
-  onOrderCompleted: (orderData: any) => void
+  onOrderCompleted: (orderData: CheckoutOrder) => void
 }
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onOrderCompleted }) => {
@@ -22,6 +22,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
   const items = useCartStore((s) => s.items)
   const getSubtotal = useCartStore((s) => s.getSubtotal)
   const getDiscountAmount = useCartStore((s) => s.getDiscountAmount)
+  const getTaxAmount = useCartStore((s) => s.getTaxAmount)
   const getTotalAmount = useCartStore((s) => s.getTotalAmount)
   const discountType = useCartStore((s) => s.discountType)
   const clearCart = useCartStore((s) => s.clearCart)
@@ -32,6 +33,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
   const [referenceNo, setReferenceNo] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
 
+  const attemptKey = useRef<string | null>(null)
+  const submitting = useRef(false)
   const cashInputRef = useRef<HTMLInputElement>(null)
 
   const numCashTendered = parseFloat(cashTendered) || 0
@@ -106,7 +109,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
   }, [isOpen, isValid, isProcessing, numCashTendered, totalAmount, paymentMethod, quickPresets])
 
   const handleComplete = async () => {
-    if (!currentShop || !isValid) return
+    if (!currentShop || !currentUser || !isValid || submitting.current) return
 
     // Stock validation
     const stockErrors = items.filter(
@@ -120,26 +123,21 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
       return
     }
 
+    submitting.current = true
     setIsProcessing(true)
 
-    const orderId = uuidv4()
-    const idempotencyKey = uuidv4()
-    const orderNoFallback = generateOrderNumber(
-      currentShop.branch_code,
-      currentTerminalId,
-      Math.floor(Math.random() * 900) + 100
-    )
-
-    const orderPayload = {
+    const orderId = attemptKey.current ??= uuidv4()
+    const orderPayload: CheckoutOrder = {
       id: orderId,
       shop_id: currentShop.id,
-      order_no: orderNoFallback,
+      order_no: '',
+      terminal_id: currentTerminalId || 'T1',
       cashier_id: currentUser?.id,
       cashier_name: currentUser?.name || 'Cashier 1',
       subtotal: getSubtotal(),
       discount_type: discountType,
       discount_amount: getDiscountAmount(),
-      tax_amount: 0,
+      tax_amount: getTaxAmount(),
       total_amount: totalAmount,
       status: 'completed',
       created_at: new Date().toISOString(),
@@ -163,62 +161,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
     }
 
     try {
-      if (window.electronAPI?.dbQuery) {
-        // 1. Direct local SQLite database insert & inventory decrement (Offline-First POS)
-        try {
-          // Fetch real sequential order number from local DB (e.g. T1-20260920-0008)
-          const nextOrderNo = await window.electronAPI.dbQuery('db:get-next-order-no', {
-            shopId: currentShop.id,
-            branchCode: currentShop.branch_code,
-            terminalId: currentTerminalId || 'T1'
-          })
-          if (nextOrderNo) {
-            orderPayload.order_no = nextOrderNo
-          }
-
-          const res = await window.electronAPI.dbQuery('db:create-order', orderPayload)
-          if (res && res.orderNo) {
-            orderPayload.order_no = res.orderNo
-          }
-          window.electronAPI.triggerSync?.()
-        } catch (dbErr) {
-          console.warn('Local electron db save error:', dbErr)
-        }
-      } else {
-        // 2. Fallback to Backend REST API ONLY when running in Web Browser (without Electron)
-        const saleRequest: CreateSaleRequest = {
-          idempotencyKey,
-          localId: orderId,
-          cashierId: currentUser?.id,
-          terminalId: currentTerminalId || 'T1',
-          items: items.map((i) => ({
-            productId: i.product_id,
-            quantity: i.quantity,
-            discount: i.discount || 0
-          })),
-          discountType: discountType || undefined,
-          discountAmount: getDiscountAmount(),
-          taxAmount: 0,
-          paymentMethod: paymentMethod,
-          cashGiven: paymentMethod === 'CASH' ? numCashTendered : undefined,
-          cardReferenceNo: referenceNo || undefined
-        }
-
-        try {
-          const backendOrder = await ordersApi.createSale(saleRequest, idempotencyKey)
-          if (backendOrder && backendOrder.orderNo) {
-            orderPayload.order_no = backendOrder.orderNo
-            orderPayload.id = backendOrder.id
-          }
-        } catch (apiErr) {
-          console.warn('Backend API sale notification skipped (Offline mode):', apiErr)
-        }
-      }
-    } finally {
-      window.dispatchEvent(new CustomEvent('pos:order-completed', { detail: orderPayload }))
+      const savedOrder = await checkoutApi.save(orderPayload)
+      attemptKey.current = null
+      window.dispatchEvent(new CustomEvent('pos:order-completed', { detail: savedOrder }))
       clearCart()
-      onOrderCompleted(orderPayload)
+      onOrderCompleted(savedOrder)
       onClose()
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : 'Sale could not be saved. Please retry.')
+    } finally {
+      submitting.current = false
       setIsProcessing(false)
     }
   }

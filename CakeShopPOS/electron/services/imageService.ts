@@ -1,105 +1,42 @@
 import { app, dialog, protocol, net } from 'electron'
 import path from 'path'
 import fs from 'fs'
+import { randomUUID } from 'crypto'
 import { pathToFileURL } from 'url'
-
-export const setupImageProtocol = () => {
-  // Register custom protocol: app-images:///products/abc.jpg -> AppData/CakeShopPOS/images/products/abc.jpg
-  protocol.handle('app-images', (request) => {
-    const url = request.url.replace(/^app-images:\/\/\/?/, '')
-    const decodedUrl = decodeURIComponent(url)
-    
-    // Check multiple candidate locations
-    const candidatePaths = [
-      path.join(app.getPath('userData'), 'images', decodedUrl),
-      path.join(app.getPath('userData'), decodedUrl),
-      path.join(process.resourcesPath || '', 'images', decodedUrl),
-      path.join(process.resourcesPath || '', decodedUrl),
-      path.join(path.dirname(process.execPath || ''), 'resources', 'images', decodedUrl),
-      path.join(path.dirname(process.execPath || ''), 'resources', decodedUrl),
-      path.join(process.cwd(), 'public', 'images', decodedUrl),
-      path.join(process.cwd(), 'public', decodedUrl),
-      path.join(__dirname, '../../public/images', decodedUrl),
-      path.join(__dirname, '../../public', decodedUrl),
-      path.join(app?.getAppPath ? app.getAppPath() : '', 'public', 'images', decodedUrl),
-      path.join(app?.getAppPath ? app.getAppPath() : '', 'public', decodedUrl)
-    ]
-
-    for (const p of candidatePaths) {
-      if (fs.existsSync(p)) {
-        return net.fetch(pathToFileURL(p).href)
-      }
-    }
-
-    console.warn(`[ImageService] Requested image not found for url: ${decodedUrl}`)
-    return new Response('Not Found', { status: 404 })
+import { resolveImage, imageExtension } from './imagePaths'
+import { atomicWrite } from '../db/atomicFile'
+const selected=new Map<string,number>()
+export const setupImageProtocol=()=>{
+  protocol.handle('app-images',request=>{
+    const encoded=request.url.replace(/^app-images:\/\/\/?/,'')
+    const roots=[path.join(app.getPath('userData'),'images'),path.join(process.resourcesPath||'','images'),path.join(app.getAppPath(),'public','images')]
+    for(const root of roots){const target=resolveImage(root,encoded);if(target&&fs.existsSync(target))return net.fetch(pathToFileURL(target).href)}
+    return new Response('Not Found',{status:404})
   })
 }
-
-export const imageService = {
-  selectImageDialog: async (): Promise<string | null> => {
-    const result = await dialog.showOpenDialog({
-      properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }]
-    })
-
-    if (!result.canceled && result.filePaths.length > 0) {
-      return result.filePaths[0]
-    }
-    return null
+function save(bytes:Buffer){
+  const ext=imageExtension(bytes),relativePath='products/'+randomUUID()+ext
+  atomicWrite(path.join(app.getPath('userData'),'images',relativePath),bytes)
+  return {success:true,relativePath}
+}
+export const imageService={
+  selectImageDialog:async():Promise<string|null>=>{
+    const result=await dialog.showOpenDialog({properties:['openFile'],filters:[{name:'Images',extensions:['jpg','jpeg','png','webp']}]})
+    if(result.canceled||!result.filePaths.length)return null
+    const file=fs.realpathSync(result.filePaths[0]);selected.set(file,Date.now()+60_000);return file
   },
-
-  saveProductImage: (sourcePath: string): { success: boolean; relativePath?: string; error?: string } => {
-    try {
-      const imagesDir = path.join(app.getPath('userData'), 'images', 'products')
-      if (!fs.existsSync(imagesDir)) {
-        fs.mkdirSync(imagesDir, { recursive: true })
-      }
-
-      const ext = path.extname(sourcePath).toLowerCase() || '.jpg'
-      const filename = `cake_${Date.now()}_${Math.random().toString(36).substring(2, 7)}${ext}`
-      const destination = path.join(imagesDir, filename)
-
-      fs.copyFileSync(sourcePath, destination)
-      const relativePath = `products/${filename}`
-
-      console.log(`[ImageService] Saved product image to ${destination}`)
-      return { success: true, relativePath }
-    } catch (err: any) {
-      console.error('[ImageService] Failed to save image:', err)
-      return { success: false, error: err.message }
-    }
+  saveProductImage:(sourcePath:string)=>{
+    if(typeof sourcePath!=='string')throw new Error('Select an image first')
+    const file=fs.realpathSync(sourcePath),expiry=selected.get(file)
+    selected.delete(file)
+    if(!expiry||expiry<Date.now())throw new Error('Select the image using the file dialog first')
+    if(fs.statSync(file).size>10*1024*1024)throw new Error('Image exceeds 10 MB')
+    return save(fs.readFileSync(file))
   },
-
-  saveBase64Image: (base64Data: string, prefix: string = 'product'): { success: boolean; relativePath?: string; error?: string } => {
-    try {
-      const imagesDir = path.join(app.getPath('userData'), 'images', 'products')
-      if (!fs.existsSync(imagesDir)) {
-        fs.mkdirSync(imagesDir, { recursive: true })
-      }
-
-      let ext = '.jpg'
-      let rawBase64 = base64Data
-
-      const match = base64Data.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/)
-      if (match) {
-        const format = match[1].toLowerCase()
-        ext = format === 'jpeg' ? '.jpg' : format === 'svg+xml' ? '.svg' : `.${format}`
-        rawBase64 = match[2]
-      }
-
-      const cleanPrefix = (prefix || 'product').toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 20) || 'product'
-      const filename = `${cleanPrefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}${ext}`
-      const destination = path.join(imagesDir, filename)
-      const buffer = Buffer.from(rawBase64, 'base64')
-      fs.writeFileSync(destination, buffer)
-
-      const relativePath = `products/${filename}`
-      console.log(`[ImageService] Saved base64 product image to ${destination} (${buffer.length} bytes)`)
-      return { success: true, relativePath }
-    } catch (err: any) {
-      console.error('[ImageService] Failed to save base64 image:', err)
-      return { success: false, error: err.message }
-    }
+  saveBase64Image:(data:string,_prefix='product')=>{
+    if(typeof data!=='string'||data.length>14*1024*1024)throw new Error('Invalid image')
+    const match=data.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/)
+    if(!match)throw new Error('Only PNG, JPEG and WebP images are supported')
+    return save(Buffer.from(match[2],'base64'))
   }
 }

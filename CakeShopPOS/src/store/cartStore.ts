@@ -1,3 +1,4 @@
+import { calculateTotals, lineGross } from '../../shared/pricing'
 import { create } from 'zustand'
 import { Product } from '../types/product'
 import { OrderItem, DiscountType, PaymentMethod } from '../types/order'
@@ -50,65 +51,26 @@ export const useCartStore = create<CartState>((set, get) => ({
   cashTendered: 0,
 
   addItem: (product, quantity = 1, replaceQty = false, customSubtotal?: number) => {
-    let qty = Math.round(quantity * 1000) / 1000
-    if (qty <= 0) return
-
-    // If stock is tracked, enforce max available stock
-    if (product.track_inventory && product.current_stock !== undefined) {
-      if (product.current_stock <= 0) {
-        return // out of stock, cannot add
+    if (!Number.isFinite(quantity) || quantity <= 0 || (customSubtotal !== undefined && !Number.isFinite(customSubtotal))) return
+    set(state => {
+      const previous = state.items.find(item => item.product_id === product.id)
+      const requested = replaceQty ? quantity : (previous?.quantity ?? 0) + quantity
+      const quantityLimit = product.track_inventory ? product.current_stock ?? requested : requested
+      const qty = Math.round(Math.min(requested, quantityLimit) * 1000) / 1000
+      if (qty <= 0) return state
+      const gross = lineGross(product.price, qty) / 100
+      const discount = customSubtotal === undefined
+        ? Math.min(previous?.discount ?? 0, gross)
+        : Math.max(0, Math.min(gross, Math.round((gross - customSubtotal) * 100) / 100))
+      const item: CartItem = {
+        shop_id: product.shop_id || 'default', product_id: product.id, product_name: product.name,
+        unit_price: product.price, cost_price: product.cost_price, quantity: qty, discount,
+        subtotal: calculateTotals([{unit_price:product.price,quantity:qty,discount}]).subtotal,
+        barcode: product.barcode, image_path: product.image_path || product.imagePath,
+        unit: product.unit || 'pcs', current_stock: product.current_stock,
+        track_inventory: product.track_inventory
       }
-      if (qty > product.current_stock) {
-        qty = product.current_stock
-      }
-    }
-
-    set((state) => {
-      const existingIndex = state.items.findIndex((i) => i.product_id === product.id)
-      if (existingIndex > -1) {
-        const updated = [...state.items]
-        const existing = updated[existingIndex]
-        let newQty = replaceQty ? qty : Math.round((existing.quantity + qty) * 1000) / 1000
-
-        // If stock is tracked, clamp to max available stock
-        if (product.track_inventory && product.current_stock !== undefined) {
-          if (newQty > product.current_stock) {
-            newQty = product.current_stock
-          }
-        }
-
-        const calculatedSubtotal = customSubtotal !== undefined
-          ? Math.max(0, Math.round(customSubtotal * 100) / 100)
-          : Math.round((newQty * existing.unit_price - existing.discount) * 100) / 100
-        existing.quantity = newQty
-        existing.subtotal = Math.max(0, calculatedSubtotal)
-        existing.current_stock = product.current_stock
-        existing.track_inventory = Boolean(product.track_inventory)
-        if (!existing.image_path && (product.image_path || (product as any).imagePath)) {
-          existing.image_path = product.image_path || (product as any).imagePath
-        }
-        return { items: updated }
-      } else {
-        const calculatedSubtotal = customSubtotal !== undefined
-          ? Math.max(0, Math.round(customSubtotal * 100) / 100)
-          : Math.round((qty * product.price) * 100) / 100
-        const newItem: CartItem = {
-          shop_id: product.shop_id || 'default',
-          product_id: product.id,
-          product_name: product.name,
-          unit_price: product.price,
-          cost_price: product.cost_price,
-          quantity: qty,
-          discount: 0,
-          subtotal: calculatedSubtotal,
-          barcode: product.barcode,
-          image_path: product.image_path || (product as any).imagePath,
-          unit: product.unit || 'pcs',
-          current_stock: product.current_stock,
-          track_inventory: Boolean(product.track_inventory)
-        }
-        return { items: [...state.items, newItem] }
-      }
+      return {items: previous ? state.items.map(existing => existing.product_id === product.id ? item : existing) : [...state.items,item]}
     })
   },
 
@@ -119,67 +81,32 @@ export const useCartStore = create<CartState>((set, get) => ({
   },
 
   setItemQuantity: (productId, quantity) => {
-    let qty = Math.round(quantity * 1000) / 1000
-    if (qty <= 0) {
-      get().removeItem(productId)
-      return
-    }
-    set((state) => ({
-      items: state.items.map((item) => {
-        if (item.product_id === productId) {
-          if (item.track_inventory && item.current_stock !== undefined && qty > item.current_stock) {
-            qty = item.current_stock
-          }
-          return {
-            ...item,
-            quantity: qty,
-            subtotal: Math.max(0, Math.round((qty * item.unit_price - item.discount) * 100) / 100)
-          }
-        }
-        return item
-      })
-    }))
+    if (!Number.isFinite(quantity)) return
+    set(state => ({items: state.items.flatMap(item => {
+      if (item.product_id !== productId) return [item]
+      const available = item.track_inventory ? item.current_stock ?? quantity : quantity
+      const qty = Math.round(Math.min(quantity, available) * 1000) / 1000
+      if (qty <= 0) return []
+      const discount = Math.min(item.discount,lineGross(item.unit_price,qty)/100)
+      const next = {...item,quantity:qty,discount}
+      return [{...next,subtotal:calculateTotals([next]).subtotal}]
+    })}))
   },
-
-  updateQuantity: (productId, quantity) => {
-    let qty = Math.round(quantity * 1000) / 1000
-    if (qty <= 0) {
-      get().removeItem(productId)
-      return
-    }
-    set((state) => ({
-      items: state.items.map((item) => {
-        if (item.product_id === productId) {
-          if (item.track_inventory && item.current_stock !== undefined && qty > item.current_stock) {
-            qty = item.current_stock
-          }
-          return {
-            ...item,
-            quantity: qty,
-            subtotal: Math.max(0, Math.round((qty * item.unit_price - item.discount) * 100) / 100)
-          }
-        }
-        return item
-      })
-    }))
-  },
+  updateQuantity: (productId, quantity) => get().setItemQuantity(productId,quantity),
 
   setItemDiscount: (productId, discountAmount) => {
-    set((state) => ({
-      items: state.items.map((item) =>
-        item.product_id === productId
-          ? {
-              ...item,
-              discount: Math.max(0, discountAmount),
-              subtotal: Math.max(0, item.quantity * item.unit_price - discountAmount)
-            }
-          : item
-      )
-    }))
+    if (!Number.isFinite(discountAmount)) return
+    set(state => ({items: state.items.map(item => {
+      if (item.product_id !== productId) return item
+      const gross = lineGross(item.unit_price, item.quantity) / 100
+      const discount = Math.min(gross, Math.max(0, Math.round(discountAmount * 100) / 100))
+      const next = {...item, discount}
+      return {...next, subtotal: calculateTotals([next]).subtotal}
+    })}))
   },
 
   setOrderDiscount: (type, value) => {
-    set({ discountType: type, discountValue: Math.max(0, value) })
+    if (Number.isFinite(value)) set({ discountType: type, discountValue: Math.max(0, Math.round(value * 100) / 100) })
   },
 
   setCustomerNote: (note) => set({ customerNote: note }),
@@ -195,40 +122,15 @@ export const useCartStore = create<CartState>((set, get) => ({
       cashTendered: 0
     }),
 
-  getSubtotal: () => {
-    return Math.round(
-      get().items.reduce((sum, item) => sum + (item.subtotal ?? (item.quantity * item.unit_price)), 0) * 100
-    ) / 100
-  },
-
+  getSubtotal: () => calculateTotals(get().items).subtotal,
   getDiscountAmount: () => {
-    const { discountType, discountValue, items } = get()
-    const itemDiscounts = items.reduce((sum, item) => sum + item.discount, 0)
-    const subtotal = get().getSubtotal()
-
-    let orderDiscount = 0
-    if (discountType === 'percent') {
-      orderDiscount = (subtotal * discountValue) / 100
-    } else {
-      orderDiscount = discountValue
-    }
-
-    return itemDiscounts + orderDiscount
+    const state = get()
+    const subtotal = calculateTotals(state.items).subtotal
+    const value = Math.min(state.discountValue, state.discountType === 'percent' ? 100 : subtotal)
+    return calculateTotals(state.items, state.discountType, value).orderDiscount
   },
-
-  getTaxAmount: () => {
-    const { taxRate } = get()
-    if (taxRate <= 0) return 0
-    const taxableAmount = Math.max(0, get().getSubtotal() - get().getDiscountAmount())
-    return (taxableAmount * taxRate) / 100
-  },
-
-  getTotalAmount: () => {
-    const subtotal = get().getSubtotal()
-    const discount = get().getDiscountAmount()
-    const tax = get().getTaxAmount()
-    return Math.max(0, subtotal - discount + tax)
-  },
+  getTaxAmount: () => calculateTotals(get().items, 'fixed', get().getDiscountAmount(), get().taxRate).tax,
+  getTotalAmount: () => calculateTotals(get().items, 'fixed', get().getDiscountAmount(), get().taxRate).total,
 
   getChangeAmount: () => {
     const { cashTendered } = get()
