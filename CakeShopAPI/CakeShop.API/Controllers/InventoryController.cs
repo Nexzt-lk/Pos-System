@@ -1,3 +1,4 @@
+using CakeShop.Application.Interfaces;
 using CakeShop.Application.DTOs;
 using CakeShop.Application.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -8,8 +9,13 @@ namespace CakeShop.API.Controllers;
 [Route("api/[controller]")]
 public class InventoryController : ControllerBase
 {
-    private readonly InventoryService _service;
-    public InventoryController(InventoryService service) => _service = service;
+    private readonly IInventoryService _service;
+    private readonly IInventoryOperations _operations;
+    public InventoryController(IInventoryService service, IInventoryOperations operations) { _service = service; _operations = operations; }
+
+    [HttpPost("operation")]
+    public async Task<ActionResult<InventoryOperationResult>> SaveOperation([FromBody] InventoryOperationRequest request) =>
+        Ok(await _operations.SaveAsync(request));
 
     [HttpPost("movement")]
     public async Task<ActionResult<StockMovementDto>> RecordMovement([FromBody] RecordStockMovementRequest request)

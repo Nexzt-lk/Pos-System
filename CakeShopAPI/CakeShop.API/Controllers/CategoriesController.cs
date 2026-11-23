@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using CakeShop.Application.Interfaces;
 using CakeShop.Application.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,18 +11,18 @@ public record CreateCategoryRequest(string Name, string CodePrefix, string Color
 [Route("api/[controller]")]
 public class CategoriesController : ControllerBase
 {
-    private readonly CategoryService _service;
-    public CategoriesController(CategoryService service) => _service = service;
+    private readonly ICategoryService _service;
+    public CategoriesController(ICategoryService service) => _service = service;
 
     [HttpGet]
-    public async Task<IActionResult> GetAll() => Ok(await _service.GetAllAsync());
+    public async Task<IActionResult> GetAll() => Ok(await _service.GetAllAsync(User.FindFirstValue("shop")!));
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCategoryRequest request)
     {
         try
         {
-            var created = await _service.CreateAsync(request.Name, request.CodePrefix, request.Color, request.Icon);
+            var created = await _service.CreateAsync(User.FindFirstValue("shop")!, request.Name, request.CodePrefix, request.Color, request.Icon);
             return Ok(created);
         }
         catch (InvalidOperationException ex)
@@ -32,7 +34,7 @@ public class CategoriesController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id)
     {
-        await _service.DeleteAsync(id);
+        await _service.DeleteAsync(id, User.FindFirstValue("shop")!);
         return NoContent();
     }
 }

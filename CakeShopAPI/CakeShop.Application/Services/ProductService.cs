@@ -5,26 +5,23 @@ using CakeShop.Domain.Entities;
 
 namespace CakeShop.Application.Services;
 
-public class ProductService
+public class ProductService : IProductService
 {
     private readonly IProductRepository _products;
     private readonly ICategoryRepository _categories;
     private readonly IInventoryRepository _inventory;
-    private readonly IStockMovementRepository _movements;
-    private readonly IItemCodeGenerator _codeGenerator;
+    private readonly IInventoryOperations _operations;
 
     public ProductService(
         IProductRepository products,
         ICategoryRepository categories,
         IInventoryRepository inventory,
-        IStockMovementRepository movements,
-        IItemCodeGenerator codeGenerator)
+        IInventoryOperations operations)
     {
         _products = products;
         _categories = categories;
         _inventory = inventory;
-        _movements = movements;
-        _codeGenerator = codeGenerator;
+        _operations = operations;
     }
 
     public async Task<List<ProductDto>> GetAllAsync(bool includeInactive = false, string? shopId = null)
@@ -45,6 +42,7 @@ public class ProductService
                 CategoryId = p.CategoryId,
                 CategoryName = category?.Name,
                 ItemCode = p.ItemCode,
+                ProductCode = p.ProductCode,
                 Name = p.Name,
                 Description = p.Description,
                 Price = p.Price,
@@ -76,6 +74,7 @@ public class ProductService
             CategoryId = p.CategoryId,
             CategoryName = category?.Name,
             ItemCode = p.ItemCode,
+            ProductCode = p.ProductCode,
             Name = p.Name,
             Description = p.Description,
             Price = p.Price,
@@ -90,123 +89,40 @@ public class ProductService
         };
     }
 
-    // Handles BOTH creation paths: scanned-barcode products and manually-entered
-    // products (Barcode left null). Item code is always auto-generated regardless.
     public async Task<ProductDto> CreateAsync(CreateProductRequest request)
     {
-        Category? category = null;
-        if (!string.IsNullOrWhiteSpace(request.CategoryId))
-        {
-            category = await _categories.GetByIdAsync(request.CategoryId) 
-                       ?? await _categories.GetByPrefixAsync(request.CategoryId);
-        }
-
-        if (category == null)
-        {
-            var allCategories = await _categories.GetAllAsync();
-            category = allCategories.FirstOrDefault();
-            if (category == null)
-            {
-                category = new Category
-                {
-                    Name = "General",
-                    CodePrefix = "GEN",
-                    Color = "#6366f1",
-                    Icon = "cake",
-                    SortOrder = 1
-                };
-                await _categories.AddAsync(category);
+        ValidateProduct(request.Name, request.Price, request.CostPrice);
+        var result=await _operations.SaveAsync(new InventoryOperationRequest {
+            OperationId=request.OperationId,ShopId=request.ShopId??"",DoneBy=request.DoneBy,Type="IN",Quantity=request.InitialStock,
+            RecordExpense=false,Note="Opening stock on product creation",
+            NewProduct=new InventoryProductDraft {
+                CategoryId=request.CategoryId,Name=request.Name,Description=request.Description,Price=request.Price,CostPrice=request.CostPrice,
+                Barcode=request.Barcode,ImagePath=request.ImagePath,Unit=request.Unit,TrackInventory=request.TrackInventory,MinStockAlert=request.MinStockAlert
             }
-            request.CategoryId = category.Id;
-        }
-
-        string? barcode = string.IsNullOrWhiteSpace(request.Barcode) ? null : request.Barcode.Trim();
-        if (!string.IsNullOrWhiteSpace(barcode))
-        {
-            var existing = await _products.GetByBarcodeAsync(barcode, request.ShopId);
-            if (existing != null)
-            {
-                // Ensure unique barcode to prevent SQLite UNIQUE constraint failure
-                barcode = $"{barcode}-{DateTime.UtcNow.Ticks % 1000}";
-            }
-        }
-
-        var itemCode = await _codeGenerator.GenerateAsync(category.Id);
-
-        var product = new Product
-        {
-            ShopId = string.IsNullOrWhiteSpace(request.ShopId) ? "b0000000-0000-0000-0000-000000000001" : request.ShopId,
-            CategoryId = category.Id,
-            ItemCode = itemCode,
-            Name = request.Name,
-            Description = request.Description,
-            Price = request.Price,
-            CostPrice = request.CostPrice,
-            Barcode = barcode,
-            ImagePath = request.ImagePath,
-            Unit = string.IsNullOrWhiteSpace(request.Unit) ? "pcs" : request.Unit,
-            TrackInventory = request.TrackInventory,
-            IsActive = true
-        };
-
-        await _products.AddAsync(product);
-
-        if (product.TrackInventory)
-        {
-            var inventoryItem = new InventoryItem
-            {
-                ProductId = product.Id,
-                Quantity = request.InitialStock,
-                MinQuantity = request.MinStockAlert > 0 ? request.MinStockAlert : 5
-            };
-            await _inventory.UpsertAsync(inventoryItem);
-
-            if (request.InitialStock > 0)
-            {
-                await _movements.AddAsync(new Domain.Entities.StockMovement
-                {
-                    ProductId = product.Id,
-                    Type = Domain.Enums.StockMovementType.In,
-                    Quantity = request.InitialStock,
-                    QuantityBefore = 0,
-                    QuantityAfter = request.InitialStock,
-                    Note = "Initial stock on product creation"
-                });
-            }
-        }
-
-        return new ProductDto
-        {
-            Id = product.Id,
-            ShopId = product.ShopId,
-            CategoryId = product.CategoryId,
-            CategoryName = category.Name,
-            ItemCode = product.ItemCode,
-            Name = product.Name,
-            Description = product.Description,
-            Price = product.Price,
-            CostPrice = product.CostPrice,
-            Barcode = product.Barcode,
-            ImagePath = product.ImagePath,
-            Unit = product.Unit,
-            TrackInventory = product.TrackInventory,
-            IsActive = product.IsActive,
-            CurrentStock = request.InitialStock,
-            IsLowStock = product.TrackInventory && request.InitialStock <= request.MinStockAlert
+        });
+        var product=await _products.GetByIdAsync(result.ProductId) ?? throw new NotFoundException("Saved product is unavailable.");
+        var stock=await _inventory.GetByProductIdAsync(product.Id);
+        var category=product.CategoryId==null?null:await _categories.GetByIdAsync(product.CategoryId);
+        return new ProductDto {
+            Id=product.Id,ShopId=product.ShopId,CategoryId=product.CategoryId,CategoryName=category?.Name,ItemCode=product.ItemCode,ProductCode=product.ProductCode,
+            Name=product.Name,Description=product.Description,Price=product.Price,CostPrice=product.CostPrice,Barcode=product.Barcode,
+            ImagePath=product.ImagePath,Unit=product.Unit,TrackInventory=product.TrackInventory,IsActive=product.IsActive,
+            CurrentStock=stock?.Quantity??0,IsLowStock=product.TrackInventory && (stock?.IsLowStock??false)
         };
     }
 
     public async Task UpdateAsync(string id, UpdateProductRequest request)
     {
+        ValidateProduct(request.Name, request.Price, request.CostPrice);
         var product = await _products.GetByIdAsync(id)
-            ?? throw new InvalidOperationException("Product not found.");
+            ?? throw new NotFoundException("Product not found.");
 
         if (!string.IsNullOrWhiteSpace(request.ShopId))
         {
             product.ShopId = request.ShopId;
         }
         product.CategoryId = request.CategoryId;
-        product.Name = request.Name;
+        product.Name = NameFormatter.Format(request.Name);
         product.Description = request.Description;
         product.Price = request.Price;
         product.CostPrice = request.CostPrice;
@@ -226,4 +142,10 @@ public class ProductService
 
     // Soft delete — keeps historical order_items referencing this product intact.
     public async Task DeleteAsync(string id) => await _products.DeleteAsync(id);
+    private static void ValidateProduct(string name, decimal price, decimal? cost)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 200) throw new DomainException("Product name is required (maximum 200 characters).");
+        SaleValidator.Money(price, "Price");
+        if (cost.HasValue) SaleValidator.Money(cost.Value, "Cost price");
+    }
 }

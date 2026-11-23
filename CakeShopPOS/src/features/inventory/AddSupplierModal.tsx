@@ -1,7 +1,7 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Modal, Form, Input, message } from 'antd'
 import { Truck } from 'lucide-react'
-import { suppliersApi, SupplierDto } from '../../api/suppliersApi'
+import { suppliersApi, SupplierDto, CreateSupplierRequest } from '../../api/suppliersApi'
 
 interface AddSupplierModalProps {
   open: boolean
@@ -14,7 +14,8 @@ export const AddSupplierModal: React.FC<AddSupplierModalProps> = ({
   onClose,
   onSuccess
 }) => {
-  const [form] = Form.useForm()
+  const [form] = Form.useForm<CreateSupplierRequest>()
+  const submitting = useRef(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const fieldLabel = (text: string, required?: boolean) => (
@@ -24,7 +25,9 @@ export const AddSupplierModal: React.FC<AddSupplierModalProps> = ({
     </span>
   )
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: CreateSupplierRequest) => {
+    if (submitting.current) return
+    submitting.current = true
     setIsSubmitting(true)
     try {
       const created = await suppliersApi.create({
@@ -39,10 +42,11 @@ export const AddSupplierModal: React.FC<AddSupplierModalProps> = ({
       form.resetFields()
       onSuccess(created)
       onClose()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to create supplier:', err)
-      message.error(err.message || 'Failed to add supplier')
+      message.error(err instanceof Error ? err.message : 'Failed to add supplier')
     } finally {
+      submitting.current = false
       setIsSubmitting(false)
     }
   }

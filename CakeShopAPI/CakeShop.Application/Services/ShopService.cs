@@ -4,7 +4,7 @@ using CakeShop.Domain.Entities;
 
 namespace CakeShop.Application.Services;
 
-public class ShopService
+public class ShopService : IShopService
 {
     private readonly IShopRepository _shops;
 
@@ -13,27 +13,16 @@ public class ShopService
         _shops = shops;
     }
 
-    public async Task<ShopDto> GetCurrentShopAsync()
+    public async Task<ShopDto> GetCurrentShopAsync(string? shopId = null)
     {
-        var shop = await _shops.GetCurrentShopAsync();
-        if (shop == null)
-        {
-            return new ShopDto
-            {
-                Id = "b0000000-0000-0000-0000-000000000001",
-                Name = "Rasa Cake House — Main Branch",
-                BranchCode = "B1",
-                Address = "No. 45, Peradeniya Road, Kandy",
-                Phone = "+94 81 223 4567",
-                Email = "kandy@rasacakes.lk",
-                Currency = "LKR",
-                ReceiptFooter = "Thank you for visiting Rasa Cake House! 🎂"
-            };
-        }
+        if (string.IsNullOrWhiteSpace(shopId)) throw new DomainException("Shop is required.");
+        var shop = await _shops.GetCurrentShopAsync(shopId);
+        if (shop == null) throw new NotFoundException("Shop is not configured.");
 
         return new ShopDto
         {
             Id = shop.Id,
+            ShopCode = shop.ShopCode,
             Name = shop.Name,
             BranchCode = shop.BranchCode,
             Address = shop.Address,
@@ -44,12 +33,15 @@ public class ShopService
         };
     }
 
-    public async Task<ShopDto> UpdateCurrentShopAsync(UpdateShopRequest req)
+    public async Task<ShopDto> UpdateCurrentShopAsync(UpdateShopRequest req, string? shopId = null)
     {
-        var existing = await _shops.GetCurrentShopAsync();
+        if (string.IsNullOrWhiteSpace(shopId)) throw new DomainException("Shop is required.");
+        ShopValidator.Validate(req);
+        var existing = await _shops.GetCurrentShopAsync(shopId) ?? throw new NotFoundException("Shop is not configured.");
         var shop = new Shop
         {
-            Id = existing?.Id ?? Guid.NewGuid().ToString(),
+            Id = existing.Id,
+            ShopCode = existing.ShopCode,
             Name = req.Name,
             BranchCode = req.BranchCode,
             Address = req.Address,
@@ -64,6 +56,7 @@ public class ShopService
         return new ShopDto
         {
             Id = shop.Id,
+            ShopCode = shop.ShopCode,
             Name = shop.Name,
             BranchCode = shop.BranchCode,
             Address = shop.Address,

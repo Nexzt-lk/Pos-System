@@ -1,3 +1,4 @@
+using CakeShop.Application.Interfaces;
 
 using CakeShop.Application.DTOs;
 using CakeShop.Application.Services;
@@ -9,8 +10,8 @@ namespace CakeShop.API.Controllers;
 [Route("api/[controller]")]
 public class ProductsController : ControllerBase
 {
-    private readonly ProductService _service;
-    public ProductsController(ProductService service) => _service = service;
+    private readonly IProductService _service;
+    public ProductsController(IProductService service) => _service = service;
 
     [HttpGet]
     public async Task<ActionResult<List<ProductDto>>> GetAll([FromQuery] bool includeInactive = false, [FromQuery] string? shopId = null)

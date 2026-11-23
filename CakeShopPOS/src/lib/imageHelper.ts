@@ -259,7 +259,7 @@ export const getProductImageSrc = (
   const cleanPath = targetPath.replace(/^\/+/, '')
 
   // Running inside Electron desktop environment
-  if (typeof window !== 'undefined' && (window as any).electronAPI) {
+  if (typeof window !== 'undefined' && window.electronAPI) {
     return `app-images:///${cleanPath}`
   }
 

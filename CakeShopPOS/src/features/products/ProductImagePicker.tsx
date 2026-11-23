@@ -553,7 +553,7 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
                     <span>Browse...</span>
                   </button>
 
-                  {typeof window !== 'undefined' && (window as any).electronAPI?.selectImageDialog && (
+                  {typeof window !== 'undefined' && window.electronAPI && (
                     <button
                       type="button"
                       onClick={handleSelectFromDesktop}

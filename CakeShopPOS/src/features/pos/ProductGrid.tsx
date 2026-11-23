@@ -1,3 +1,4 @@
+
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { Search, Sparkles, AlertCircle, Scan, X } from 'lucide-react'
 import { Product, Category } from '../../types/product'

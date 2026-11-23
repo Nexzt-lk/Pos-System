@@ -24,6 +24,7 @@ public class ProductDto
 
     public string? CategoryId { get; set; }
     public string? CategoryName { get; set; }
+    public string? ProductCode { get; set; }
     public string ItemCode { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
@@ -58,6 +59,9 @@ public class ProductDto
 // If Barcode is null/empty, the product is treated as manual-entry only.
 public class CreateProductRequest
 {
+    public string OperationId { get; set; } = "";
+    [JsonIgnore]
+    public string DoneBy { get; set; } = "";
     private string? _shopId;
 
     [JsonPropertyName("shopId")]

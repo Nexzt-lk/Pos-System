@@ -365,7 +365,7 @@ export const StockPurchasesLedger: React.FC<StockPurchasesLedgerProps> = ({
 
           <Select
             value={dateFilter}
-            onChange={(v) => setDateFilter(v as any)}
+            onChange={setDateFilter}
             style={{ width: 150 }}
             options={[
               { value: 'all', label: 'All Time' },
@@ -378,8 +378,8 @@ export const StockPurchasesLedger: React.FC<StockPurchasesLedgerProps> = ({
 
           {dateFilter === 'custom' && (
             <RangePicker
-              value={customRange as any}
-              onChange={(dates) => setCustomRange(dates as any)}
+              value={customRange}
+              onChange={setCustomRange}
               style={{ borderRadius: 8 }}
             />
           )}

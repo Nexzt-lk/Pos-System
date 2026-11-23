@@ -1,4 +1,6 @@
+import { routeBackend } from './backendRouter'
 import { apiClient } from './apiClient'
+import { normalizeDisplayName } from '../../shared/textNormalization'
 
 export interface CategoryDto {
   id: string
@@ -23,90 +25,24 @@ export interface CreateCategoryRequest {
 }
 
 export const categoriesApi = {
-  getAll: async (shopId: string = 'b0000000-0000-0000-0000-000000000001'): Promise<CategoryDto[]> => {
-    try {
-      return await apiClient.get<CategoryDto[]>('/categories')
-    } catch (err) {
-      console.warn('[CategoriesApi] REST API failed, trying Electron IPC SQLite:', err)
-      const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-      if (api) {
-        let local: any[] = []
-        if (api.getCategories) {
-          local = await api.getCategories(shopId)
-        } else if (api.dbQuery) {
-          local = await api.dbQuery('db:get-categories', shopId)
-        }
-
-        if (Array.isArray(local) && local.length > 0) {
-          return local.map((c: any) => ({
-            id: c.id,
-            name: c.name,
-            codePrefix: c.code_prefix || c.codePrefix,
-            color: c.color || '#6366f1',
-            icon: c.icon || 'cake',
-            sortOrder: c.sort_order ?? c.sortOrder ?? 0,
-            isActive: c.is_active !== undefined ? Boolean(c.is_active) : true,
-            createdAt: c.created_at || c.createdAt
-          }))
-        }
-      }
-      return []
-    }
-  },
-
-  create: async (data: CreateCategoryRequest): Promise<CategoryDto> => {
-    try {
-      return await apiClient.post<CategoryDto>('/categories', data)
-    } catch (err) {
-      const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-      if (api) {
-        const id = (typeof crypto !== 'undefined' && crypto.randomUUID) 
-          ? crypto.randomUUID() 
-          : '00000000-0000-4000-8000-' + Date.now().toString(16).padStart(12, '0')
-        const payload = {
-          id,
-          name: data.name,
-          code_prefix: data.codePrefix,
-          color: data.color || '#6366f1',
-          icon: data.icon || 'cake',
-          sort_order: 0,
-          is_active: 1
-        }
-        if (api.upsertCategory) {
-          await api.upsertCategory(payload)
-        } else if (api.dbQuery) {
-          await api.dbQuery('db:upsert-category', payload)
-        }
-        return {
-          id,
-          name: data.name,
-          codePrefix: data.codePrefix,
-          color: data.color || '#6366f1',
-          icon: data.icon || 'cake',
-          isActive: true
-        }
-      }
-      throw err
-    }
-  },
-
-  delete: async (id: string): Promise<void> => {
-    try {
-      await apiClient.delete<void>(`/categories/${id}`)
-    } catch (err) {
-      const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-      if (api) {
-        if (api.upsertCategory) {
-          await api.upsertCategory({ id, is_active: 0 })
-        } else if (api.dbQuery) {
-          await api.dbQuery('db:upsert-category', { id, is_active: 0 })
-        }
-        return
-      }
-      throw err
-    }
-  }
+  getAll: (shopId?: string): Promise<CategoryDto[]> => routeBackend(
+    async bridge => (await bridge.getCategories(shopId)).map((row: CategoryDto) => ({
+      ...row,codePrefix:row.codePrefix ?? row.code_prefix,sortOrder:row.sortOrder ?? row.sort_order ?? 0,
+      isActive:row.isActive ?? Boolean(row.is_active),createdAt:row.createdAt ?? row.created_at
+    })),
+    () => apiClient.get<CategoryDto[]>('/categories')
+  ),
+  create: (data: CreateCategoryRequest): Promise<CategoryDto> => routeBackend(
+    async bridge => {
+      const id = crypto.randomUUID()
+      await bridge.upsertCategory({id,name:normalizeDisplayName(data.name),code_prefix:data.codePrefix,color:data.color ?? '#6366f1',icon:data.icon ?? 'cake',sort_order:0,is_active:1})
+      return {id,...data,name:normalizeDisplayName(data.name),color:data.color ?? '#6366f1',isActive:true}
+    },
+    () => apiClient.post<CategoryDto>('/categories',{...data,name:normalizeDisplayName(data.name)})
+  ),
+  delete: (id: string): Promise<void> => routeBackend(
+    bridge => bridge.upsertCategory({id,is_active:0}),
+    () => apiClient.delete<void>('/categories/'+encodeURIComponent(id))
+  )
 }
-
 export default categoriesApi
-

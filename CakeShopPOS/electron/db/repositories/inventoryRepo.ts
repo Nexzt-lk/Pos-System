@@ -1,3 +1,5 @@
+import type { POSDatabase } from '../store'
+import { lineGross, quantityMillis, toMinor } from '../../../shared/pricing'
 import { getDatabase } from '../database'
 import { v4 as uuidv4 } from 'uuid'
 import dayjs from 'dayjs'
@@ -31,7 +33,7 @@ export const inventoryRepo = {
   getLowStock: async (shopId?: string) => {
     const db = await getDatabase()
     let query = `
-      SELECT 
+      SELECT
         p.id as product_id,
         p.name as product_name,
         p.unit,
@@ -51,194 +53,12 @@ export const inventoryRepo = {
     return db.query(query, sqlParams)
   },
 
-  recordMovement: async (movement: StockMovementInput) => {
-    const db = await getDatabase()
-    const movementId = uuidv4()
-    const localId = uuidv4()
-
-    const inv = db.queryOne<{ quantity: number }>(
-      `SELECT quantity FROM inventory WHERE product_id = ?`,
-      [movement.productId]
-    )
-
-    const product = db.queryOne<{ name: string; unit: string; cost_price: number; shop_id?: string }>(
-      `SELECT name, unit, cost_price, shop_id FROM products WHERE id = ?`,
-      [movement.productId]
-    )
-
-    const shopId = movement.shopId || product?.shop_id || 'b0000000-0000-0000-0000-000000000001'
-
-    const qtyBefore = inv?.quantity || 0
-    let qtyAfter = qtyBefore
-
-    const mType = (movement.type || 'IN').toUpperCase()
-    if (mType === 'IN' || mType === 'RETURN') {
-      qtyAfter = qtyBefore + movement.quantity
-    } else if (mType === 'OUT' || mType === 'SALE' || mType === 'DAMAGE') {
-      qtyAfter = Math.max(0, qtyBefore - movement.quantity)
-    } else if (mType === 'ADJUST') {
-      qtyAfter = movement.quantity
-    }
-
-    // 1. Update Inventory Table
-    db.run(
-      `
-      INSERT INTO inventory (id, product_id, shop_id, quantity, updated_at)
-      VALUES (?, ?, ?, ?, datetime('now'))
-      ON CONFLICT(product_id) DO UPDATE SET
-        quantity = excluded.quantity,
-        shop_id = excluded.shop_id,
-        updated_at = datetime('now')
-    `,
-      [uuidv4(), movement.productId, shopId, qtyAfter]
-    )
-
-    // Calculate final total cost
-    const effectiveCostPerUnit = movement.costPerUnit !== undefined && movement.costPerUnit !== null
-      ? Number(movement.costPerUnit)
-      : (product?.cost_price || 0)
-
-    const effectiveTotalCost = movement.totalCost !== undefined && movement.totalCost !== null && Number(movement.totalCost) > 0
-      ? Number(movement.totalCost)
-      : Math.round(movement.quantity * effectiveCostPerUnit * 100) / 100
-
-    // 2. Insert Stock Movement
-    db.run(
-      `
-      INSERT INTO stock_movements (
-        id, shop_id, product_id, type, quantity, quantity_before,
-        quantity_after, note, cost_per_unit, supplier_id,
-        supplier_name, total_cost, invoice_no, payment_method,
-        done_by, created_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
-    `,
-      [
-        movementId,
-        shopId,
-        movement.productId,
-        movement.type,
-        movement.quantity,
-        qtyBefore,
-        qtyAfter,
-        movement.note || null,
-        effectiveCostPerUnit || null,
-        movement.supplierId || null,
-        movement.supplierName || null,
-        effectiveTotalCost || null,
-        movement.invoiceNo || null,
-        movement.paymentMethod || 'CASH',
-        movement.doneBy || null
-      ]
-    )
-
-    // 3. Auto-record store expense for stock purchase when 'IN' type and has cost
-    if (mType === 'IN' && movement.recordExpense !== false && effectiveTotalCost > 0) {
-      const expId = uuidv4()
-      const expLocalId = 'exp-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900)
-      const expDate = dayjs().format('YYYY-MM-DD')
-      const prodName = product?.name || 'Cake Item'
-      const supDesc = movement.supplierName ? ` from ${movement.supplierName}` : ''
-      const invDesc = movement.invoiceNo ? ` [Inv: ${movement.invoiceNo}]` : ''
-      const expDescription = `Stock Purchase: ${prodName} (${movement.quantity} ${product?.unit || 'pcs'})${supDesc}${invDesc}`
-
-      db.run(
-        `
-        INSERT INTO expenses (
-          id, shop_id, category, description, amount, expense_date,
-          linked_product_id, linked_stock_movement_id, supplier_id,
-          supplier_name, invoice_no, payment_method, added_by,
-          created_at, local_id, sync_status
-        ) VALUES (?, ?, 'Stock Purchase', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, 'pending')
-      `,
-        [
-          expId,
-          shopId,
-          expDescription,
-          effectiveTotalCost,
-          expDate,
-          movement.productId,
-          movementId,
-          movement.supplierId || null,
-          movement.supplierName || null,
-          movement.invoiceNo || null,
-          movement.paymentMethod || 'CASH',
-          movement.doneBy || 'Owner',
-          expLocalId
-        ]
-      )
-
-      // Sync queue for expense
-      db.run(
-        `
-        INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
-        VALUES ('expenses', 'INSERT', ?, ?, 'pending', datetime('now'))
-      `,
-        [
-          expId,
-          JSON.stringify({
-            id: expId,
-            shop_id: shopId,
-            local_id: expLocalId,
-            category: 'Stock Purchase',
-            description: expDescription,
-            amount: effectiveTotalCost,
-            expense_date: expDate,
-            linked_product_id: movement.productId,
-            linked_stock_movement_id: movementId,
-            supplier_id: movement.supplierId || null,
-            supplier_name: movement.supplierName || null,
-            invoice_no: movement.invoiceNo || null,
-            payment_method: movement.paymentMethod || 'CASH',
-            added_by: movement.doneBy || 'Owner'
-          })
-        ]
-      )
-    }
-
-    // 4. Sync queue for stock_movement
-    db.run(
-      `
-      INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
-      VALUES ('stock_movements', 'INSERT', ?, ?, 'pending', datetime('now'))
-    `,
-      [
-        localId,
-        JSON.stringify({
-          shop_id: movement.shopId || 'b0000000-0000-0000-0000-000000000001',
-          product_id: movement.productId,
-          type: movement.type,
-          quantity: movement.quantity,
-          quantity_before: qtyBefore,
-          quantity_after: qtyAfter,
-          note: movement.note || null,
-          cost_per_unit: effectiveCostPerUnit || null,
-          supplier_id: movement.supplierId || null,
-          supplier_name: movement.supplierName || null,
-          total_cost: effectiveTotalCost || null,
-          invoice_no: movement.invoiceNo || null,
-          payment_method: movement.paymentMethod || 'CASH',
-          done_by: movement.doneBy || null,
-          local_id: localId
-        })
-      ]
-    )
-
-    db.save()
-    return {
-      success: true,
-      movementId,
-      productId: movement.productId,
-      quantity: movement.quantity,
-      costPerUnit: effectiveCostPerUnit,
-      totalCost: effectiveTotalCost,
-      supplierName: movement.supplierName
-    }
-  },
+  recordMovement: async (movement: StockMovementInput) => recordStockMovement(await getDatabase(), movement),
 
   getStockPurchases: async (params?: StockPurchaseFilter): Promise<any[]> => {
     const db = await getDatabase()
     let query = `
-      SELECT 
+      SELECT
         sm.id,
         sm.product_id,
         p.name as product_name,
@@ -319,4 +139,200 @@ export const inventoryRepo = {
       createdAt: r.created_at
     }))
   }
+}
+
+export function recordStockMovement(db: POSDatabase, movement: StockMovementInput) {
+    if (!['IN','OUT','ADJUST','RETURN','DAMAGE'].includes(movement.type)) throw new Error('Invalid movement type')
+    if (!(movement.type === 'ADJUST' && movement.quantity === 0)) quantityMillis(movement.quantity)
+    if (movement.costPerUnit != null) toMinor(movement.costPerUnit)
+    if (movement.totalCost != null) toMinor(movement.totalCost)
+    let result!: { success: boolean; movementId: string; productId: string; quantity: number; quantityBefore: number; quantityAfter: number; costPerUnit: number; totalCost: number; supplierName?: string }
+    db.batch(() => {
+    const movementId = uuidv4()
+    const localId = uuidv4()
+
+    const inv = db.queryOne<{ quantity: number }>(
+      `SELECT quantity FROM inventory WHERE product_id = ?`,
+      [movement.productId]
+    )
+
+    const product = db.queryOne<{ name: string; unit: string; cost_price: number; shop_id?: string }>(
+      `SELECT name, unit, cost_price, shop_id FROM products WHERE id = ?`,
+      [movement.productId]
+    )
+
+    if (!product || !product.shop_id || (movement.shopId && movement.shopId !== product.shop_id)) throw new Error('Product not found in this shop')
+    const shopId = product.shop_id
+
+    const qtyBefore = inv?.quantity || 0
+    let qtyAfter = qtyBefore
+
+    const mType = (movement.type || 'IN').toUpperCase()
+    if (mType === 'IN' || mType === 'RETURN') {
+      qtyAfter = qtyBefore + movement.quantity
+    } else if (mType === 'OUT' || mType === 'SALE' || mType === 'DAMAGE') {
+      qtyAfter = qtyBefore - movement.quantity
+    } else if (mType === 'ADJUST') {
+      qtyAfter = movement.quantity
+    }
+
+    if (qtyAfter < 0) throw new Error('Insufficient stock')
+    qtyAfter = Math.round(qtyAfter * 1000) / 1000
+    // 1. Update Inventory Table
+    db.run(
+      `
+      INSERT INTO inventory (id, product_id, shop_id, quantity, updated_at)
+      VALUES (?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(product_id) DO UPDATE SET
+        quantity = excluded.quantity,
+        shop_id = excluded.shop_id,
+        updated_at = datetime('now')
+    `,
+      [uuidv4(), movement.productId, shopId, qtyAfter]
+    )
+
+    // Calculate final total cost
+    const effectiveCostPerUnit = movement.costPerUnit !== undefined && movement.costPerUnit !== null
+      ? Number(movement.costPerUnit)
+      : (product?.cost_price || 0)
+
+    const effectiveTotalCost = movement.totalCost !== undefined && movement.totalCost !== null
+      ? Number(movement.totalCost)
+      : (movement.quantity === 0 ? 0 : lineGross(effectiveCostPerUnit, movement.quantity) / 100)
+
+    // 2. Insert Stock Movement
+    db.run(
+      `
+      INSERT INTO stock_movements (
+        id, shop_id, product_id, type, quantity, quantity_before,
+        quantity_after, note, cost_per_unit, supplier_id,
+        supplier_name, total_cost, invoice_no, payment_method,
+        done_by, created_at, sync_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
+    `,
+      [
+        movementId,
+        shopId,
+        movement.productId,
+        movement.type,
+        movement.quantity,
+        qtyBefore,
+        qtyAfter,
+        movement.note || null,
+        effectiveCostPerUnit.toFixed(2),
+        movement.supplierId || null,
+        movement.supplierName || null,
+        effectiveTotalCost.toFixed(2),
+        movement.invoiceNo || null,
+        movement.paymentMethod || 'CASH',
+        movement.doneBy || null
+      ]
+    )
+
+    // 3. Auto-record store expense for stock purchase when 'IN' type and has cost
+    if (mType === 'IN' && movement.recordExpense !== false && effectiveTotalCost > 0) {
+      const expId = uuidv4()
+      const expLocalId = 'exp-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900)
+      const expDate = dayjs().format('YYYY-MM-DD')
+      const prodName = product?.name || 'Cake Item'
+      const supDesc = movement.supplierName ? ` from ${movement.supplierName}` : ''
+      const invDesc = movement.invoiceNo ? ` [Inv: ${movement.invoiceNo}]` : ''
+      const expDescription = `Stock Purchase: ${prodName} (${movement.quantity} ${product?.unit || 'pcs'})${supDesc}${invDesc}`
+
+      db.run(
+        `
+        INSERT INTO expenses (
+          id, shop_id, category, description, amount, expense_date,
+          linked_product_id, linked_stock_movement_id, supplier_id,
+          supplier_name, invoice_no, payment_method, added_by,
+          created_at, local_id, sync_status
+        ) VALUES (?, ?, 'Stock Purchase', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, 'pending')
+      `,
+        [
+          expId,
+          shopId,
+          expDescription,
+          effectiveTotalCost.toFixed(2),
+          expDate,
+          movement.productId,
+          movementId,
+          movement.supplierId || null,
+          movement.supplierName || null,
+          movement.invoiceNo || null,
+          movement.paymentMethod || 'CASH',
+          movement.doneBy || 'Owner',
+          expLocalId
+        ]
+      )
+
+      // Sync queue for expense
+      db.run(
+        `
+        INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
+        VALUES ('expenses', 'INSERT', ?, ?, 'pending', datetime('now'))
+      `,
+        [
+          expId,
+          JSON.stringify({
+            id: expId,
+            shop_id: shopId,
+            local_id: expLocalId,
+            category: 'Stock Purchase',
+            description: expDescription,
+            amount: effectiveTotalCost,
+            expense_date: expDate,
+            linked_product_id: movement.productId,
+            linked_stock_movement_id: movementId,
+            supplier_id: movement.supplierId || null,
+            supplier_name: movement.supplierName || null,
+            invoice_no: movement.invoiceNo || null,
+            payment_method: movement.paymentMethod || 'CASH',
+            added_by: movement.doneBy || 'Owner'
+          })
+        ]
+      )
+    }
+
+    // 4. Sync queue for stock_movement
+    db.run(
+      `
+      INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
+      VALUES ('stock_movements', 'INSERT', ?, ?, 'pending', datetime('now'))
+    `,
+      [
+        localId,
+        JSON.stringify({
+          shop_id: movement.shopId || 'b0000000-0000-0000-0000-000000000001',
+          product_id: movement.productId,
+          type: movement.type,
+          quantity: movement.quantity,
+          quantity_before: qtyBefore,
+          quantity_after: qtyAfter,
+          note: movement.note || null,
+          cost_per_unit: effectiveCostPerUnit || null,
+          supplier_id: movement.supplierId || null,
+          supplier_name: movement.supplierName || null,
+          total_cost: effectiveTotalCost || null,
+          invoice_no: movement.invoiceNo || null,
+          payment_method: movement.paymentMethod || 'CASH',
+          done_by: movement.doneBy || null,
+          local_id: localId
+        })
+      ]
+    )
+
+    db.save()
+    result = {
+      success: true,
+      movementId,
+      productId: movement.productId,
+      quantity: movement.quantity,
+      quantityBefore: qtyBefore,
+      quantityAfter: qtyAfter,
+      costPerUnit: effectiveCostPerUnit,
+      totalCost: effectiveTotalCost,
+      supplierName: movement.supplierName
+    }
+    })
+    return result
 }

@@ -1,66 +1,21 @@
+import type { POSDatabase } from '../store'
+import { toMinor, quantityMillis } from '../../../shared/pricing'
+import { normalizeDisplayName } from '../../../shared/textNormalization'
 import { getDatabase } from '../database'
+import { nextReferenceCode } from '../referenceCode'
 import { v4 as uuidv4 } from 'uuid'
 
-const KATUGASTOTA_ID = 'b0000000-0000-0000-0000-000000000001'
 
-export interface DBProduct {
-  id: string
-  category_id?: string
-  item_code?: string
-  name: string
-  description?: string
-  price: number
-  cost_price?: number
-  barcode?: string
-  image_path?: string
-  unit: string
-  track_inventory: number
-  is_active: number
-  shop_id?: string
-  created_at: string
-  updated_at: string
-  category_name?: string
-  category_color?: string
-  current_stock?: number
-}
+import type { ProductRecord, ProductWrite } from '../../../shared/catalog'
+export type DBProduct = ProductRecord
 
 export const productRepo = {
-  /**
-   * Get all active products for a specific shop/branch.
-   */
-  getByShopId: async (shopId?: string): Promise<DBProduct[]> => {
+  getByShopId: async (shopId?: string, includeInactive = false): Promise<DBProduct[]> => {
+    if (!shopId) throw new Error('Shop is required')
     const db = await getDatabase()
-    if (!shopId) {
-      return db.query<DBProduct>(
-        `
-        SELECT 
-          p.*,
-          c.name as category_name,
-          c.color as category_color,
-          COALESCE(i.quantity, 0) as current_stock
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.id
-        LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = p.shop_id OR i.shop_id IS NULL)
-        WHERE p.is_active = 1
-        ORDER BY c.sort_order ASC, p.name ASC
-      `
-      )
-    }
     return db.query<DBProduct>(
-      `
-      SELECT 
-        p.*,
-        c.name as category_name,
-        c.color as category_color,
-        COALESCE(i.quantity, 0) as current_stock
-      FROM products p
-      LEFT JOIN categories c ON p.category_id = c.id
-      LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = ? OR i.shop_id IS NULL)
-      WHERE p.is_active = 1
-        AND p.shop_id = ?
-      ORDER BY c.sort_order ASC, p.name ASC
-    `,
-      [shopId, shopId]
+      'SELECT p.*,c.name AS category_name,c.color AS category_color,COALESCE(i.quantity,0) AS current_stock FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN inventory i ON i.product_id=p.id AND (i.shop_id=p.shop_id OR i.shop_id IS NULL) WHERE p.shop_id=? AND (?=1 OR p.is_active=1) ORDER BY c.sort_order,p.name',
+      [shopId,includeInactive ? 1 : 0]
     )
   },
 
@@ -69,23 +24,7 @@ export const productRepo = {
    */
   getByBarcode: async (shopId: string, barcode: string): Promise<DBProduct | undefined> => {
     const db = await getDatabase()
-    if (!shopId) {
-      return db.queryOne<DBProduct>(
-        `
-        SELECT 
-          p.*,
-          c.name as category_name,
-          c.color as category_color,
-          COALESCE(i.quantity, 0) as current_stock
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.id
-        LEFT JOIN inventory i ON p.id = i.product_id
-        WHERE (p.barcode = ? OR p.item_code = ?) AND p.is_active = 1
-        LIMIT 1
-      `,
-        [barcode, barcode]
-      )
-    }
+    if (!shopId) throw new Error('Shop is required')
     return db.queryOne<DBProduct>(
       `
       SELECT 
@@ -107,54 +46,59 @@ export const productRepo = {
   /**
    * Insert or update a product. Always stores shop_id for branch isolation.
    */
-  upsert: async (product: any): Promise<void> => {
-    const db = await getDatabase()
+  upsert: async (product: ProductWrite): Promise<DBProduct> => upsertProduct(await getDatabase(), product)
+}
+
+function nextItemCode(db: POSDatabase, shopId: string, categoryId: string | null): string {
+  const category = categoryId
+    ? db.queryOne<{code_prefix: string}>('SELECT code_prefix FROM categories WHERE id=? AND (shop_id=? OR shop_id IS NULL)', [categoryId, shopId])
+    : undefined
+  const prefix = (category?.code_prefix || 'GEN').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'GEN'
+  const stem = prefix + '-'
+  const codes = db.query<{item_code: string}>(
+    'SELECT item_code FROM products WHERE shop_id=? AND substr(item_code,1,?)=?',
+    [shopId, stem.length, stem]
+  )
+  const next = codes.reduce((max, row) => {
+    const suffix = row.item_code.slice(stem.length)
+    return /^\d+$/.test(suffix) ? Math.max(max, Number(suffix)) : max
+  }, 0) + 1
+  return stem + String(next).padStart(4, '0')
+}
+
+export function upsertProduct(db: POSDatabase, product: ProductWrite): DBProduct {
     const productId = product.id || uuidv4()
-    const categoryId = product.category_id || product.categoryId || null
-    const itemCode = product.item_code || product.itemCode || product.barcode || ('ITM-' + Date.now().toString().slice(-6))
-    const cleanBarcode = product.barcode ? String(product.barcode).trim() : null
-    const shopId = product.shop_id || product.shopId || KATUGASTOTA_ID
-
-    // If an existing product has this id OR this item_code OR this barcode in this shop, reuse existing id to update it safely
-    const existing = db.queryOne<any>(
-      `SELECT id FROM products 
-       WHERE id = ? 
-          OR (item_code = ? AND item_code != '' AND (shop_id = ? OR shop_id IS NULL))
-          OR (? IS NOT NULL AND ? != '' AND barcode = ? AND (shop_id = ? OR shop_id IS NULL))
-       LIMIT 1;`,
-      [productId, itemCode, shopId, cleanBarcode, cleanBarcode, cleanBarcode, shopId]
-    )
-    const targetId = existing?.id || productId
-
-    // ── BARCODE CONFLICT GUARD ────────────────────────────────────────────────
-    // If another (different) product in the same shop already has this barcode,
-    // clear that product's barcode first so the UNIQUE index never fires during
-    // the upcoming INSERT … ON CONFLICT(id) DO UPDATE SET barcode = ?.
-    // This happens when an admin re-assigns a barcode from one product to another.
-    if (cleanBarcode) {
-      try {
-        db.run(
-          `UPDATE products
-           SET    barcode      = NULL,
-                  sync_status  = 'pending',
-                  updated_at   = datetime('now')
-           WHERE  barcode  = ?
-             AND  (shop_id = ? OR shop_id IS NULL)
-             AND  id      != ?;`,
-          [cleanBarcode, shopId, targetId]
-        )
-      } catch (_) { /* non-critical – carry on */ }
+    db.batch(() => {
+    const shopId = product.shop_id || product.shopId
+    if (!shopId) throw new Error('Shop is required')
+    const existing = db.queryOne<DBProduct>('SELECT * FROM products WHERE id=?',[productId])
+    if (existing && existing.shop_id !== shopId) throw new Error('Product belongs to another shop')
+    if (existing && product.is_active === 0) {
+      db.run("UPDATE products SET is_active=0,sync_status='pending',updated_at=? WHERE id=?",[new Date().toISOString(),productId])
+      db.run("INSERT INTO sync_queue(table_name,operation,record_id,payload,status,created_at) VALUES ('products','UPDATE',?,?,'pending',?)",[productId,JSON.stringify({id:productId,shop_id:shopId,is_active:false}),new Date().toISOString()])
+      return
     }
-
+    if (typeof product.name !== 'string' || !product.name.trim()) throw new Error('Product name is required')
+    toMinor(Number(product.price))
+    if (product.cost_price != null || product.costPrice != null) toMinor(Number(product.cost_price ?? product.costPrice))
+    const categoryId = product.category_id || product.categoryId || existing?.category_id || null
+    if (categoryId && !db.queryOne('SELECT id FROM categories WHERE id=? AND (shop_id=? OR shop_id IS NULL) AND is_active=1',[categoryId,shopId])) throw new Error('Category unavailable in this shop')
+    const itemCode = product.item_code || product.itemCode || existing?.item_code || nextItemCode(db, shopId, categoryId)
+    const productCode = existing?.product_code || nextReferenceCode(db, 'product')
+    const cleanBarcode = product.barcode ? String(product.barcode).trim() : null
+    const conflict = db.queryOne('SELECT id FROM products WHERE shop_id=? AND id<>? AND (item_code=? OR (? IS NOT NULL AND barcode=?))',[shopId,productId,itemCode,cleanBarcode,cleanBarcode])
+    if (conflict) throw new Error('Barcode or item code is already used in this shop')
+    const targetId = productId
     db.run(
       `
       INSERT INTO products (
-        id, category_id, item_code, name, description, price, cost_price,
+        id, category_id, item_code, product_code, name, description, price, cost_price,
         barcode, image_path, unit, track_inventory, is_active, shop_id, updated_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
       ON CONFLICT(id) DO UPDATE SET
         category_id = excluded.category_id,
         item_code = excluded.item_code,
+        product_code = COALESCE(products.product_code, excluded.product_code),
         name = excluded.name,
         description = excluded.description,
         price = excluded.price,
@@ -175,10 +119,11 @@ export const productRepo = {
         targetId,
         categoryId,
         itemCode,
-        product.name,
+        productCode,
+        normalizeDisplayName(product.name),
         product.description || null,
-        Number(product.price) || 0,
-        product.cost_price ? Number(product.cost_price) : (product.costPrice ? Number(product.costPrice) : null),
+        (Number(product.price) || 0).toFixed(2),
+        product.cost_price != null || product.costPrice != null ? Number(product.cost_price ?? product.costPrice).toFixed(2) : null,
         cleanBarcode,
         product.image_path || product.imagePath || null,
         product.unit || 'pcs',
@@ -189,18 +134,23 @@ export const productRepo = {
     )
 
     // Ensure inventory record exists if initialStock or current_stock is provided
-    const initialQty = Number(product.initialStock ?? product.current_stock ?? product.currentStock ?? 0)
+    const suppliedStock = Number(product.initialStock ?? product.current_stock ?? product.currentStock ?? 0)
+    if (existing && suppliedStock !== 0) throw new Error('Use an inventory operation to change stock')
+    const initialQty = existing ? 0 : suppliedStock
+    if (initialQty !== 0) quantityMillis(initialQty)
+    const minQuantity = product.min_quantity ?? 5
+    if (minQuantity !== 0) quantityMillis(minQuantity)
     if (initialQty > 0 || product.track_inventory) {
       db.run(
         `
         INSERT INTO inventory (id, product_id, shop_id, quantity, min_quantity, updated_at)
         VALUES (?, ?, ?, ?, ?, datetime('now'))
         ON CONFLICT(product_id) DO UPDATE SET
-          quantity = CASE WHEN excluded.quantity > 0 AND inventory.quantity = 0 THEN excluded.quantity ELSE inventory.quantity END,
+          quantity = inventory.quantity,
           shop_id = excluded.shop_id,
           updated_at = datetime('now');
       `,
-        ['inv-' + targetId, targetId, shopId, initialQty, Number(product.min_quantity || 5)]
+        ['inv-' + targetId, targetId, shopId, initialQty, minQuantity]
       )
     }
 
@@ -210,9 +160,11 @@ export const productRepo = {
       INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
       VALUES ('products', 'UPSERT', ?, ?, 'pending', datetime('now'))
     `,
-      [targetId, JSON.stringify({ ...product, id: targetId, category_id: categoryId, item_code: itemCode, barcode: cleanBarcode, shop_id: shopId })]
+      [targetId, JSON.stringify({ ...product, name: normalizeDisplayName(product.name), id: targetId, category_id: categoryId, item_code: itemCode, barcode: cleanBarcode, shop_id: shopId })]
     )
 
-    db.save()
+    })
+    const saved = db.queryOne<DBProduct>('SELECT p.*,COALESCE(i.quantity,0) AS current_stock FROM products p LEFT JOIN inventory i ON i.product_id=p.id WHERE p.id=?', [productId])
+    if (!saved) throw new Error('Product was not saved')
+    return saved
   }
-}

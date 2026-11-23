@@ -1,3 +1,5 @@
+import type { InventoryOperationRequest, InventoryOperationResult } from '../../shared/inventory'
+import { routeBackend } from './backendRouter'
 import { apiClient } from './apiClient'
 
 export interface RecordStockMovementRequest {
@@ -64,23 +66,28 @@ export interface StockPurchaseFilter {
 }
 
 export const inventoryApi = {
+  saveOperation: (request: InventoryOperationRequest): Promise<InventoryOperationResult> => routeBackend(
+    bridge => bridge.saveInventoryOperation(request),
+    () => apiClient.post<InventoryOperationResult>('/inventory/operation', request)
+  ),
   recordMovement: async (data: RecordStockMovementRequest, shopId?: string): Promise<StockMovementDto> => {
     try {
-      if (typeof window !== 'undefined' && (window as any).electronAPI?.recordStockMovement) {
-        const res = await (window as any).electronAPI.recordStockMovement({
+      if (typeof window !== 'undefined' && window.electronAPI?.recordStockMovement) {
+        const res = await window.electronAPI.recordStockMovement({
           shopId,
           ...data
         })
+        if (!res?.success || !res.movementId) throw new Error('Stock movement was not saved')
         return {
-          id: res?.movementId || 'local-' + Date.now(),
+          id: res.movementId,
           productId: data.productId,
           type: data.type,
           quantity: data.quantity,
-          quantityBefore: 0,
-          quantityAfter: data.quantity,
+          quantityBefore: res.quantityBefore,
+          quantityAfter: res.quantityAfter,
           note: data.note,
-          costPerUnit: data.costPerUnit,
-          totalCost: data.totalCost,
+          costPerUnit: res.costPerUnit,
+          totalCost: res.totalCost,
           supplierId: data.supplierId,
           supplierName: data.supplierName,
           invoiceNo: data.invoiceNo,
@@ -90,49 +97,13 @@ export const inventoryApi = {
         }
       }
       return await apiClient.post<StockMovementDto>('/inventory/movement', data)
-    } catch (err) {
-      console.warn('[InventoryApi] Primary record movement failed, falling back to dbQuery:', err)
-      if (typeof window !== 'undefined' && (window as any).electronAPI?.dbQuery) {
-        await (window as any).electronAPI.dbQuery('db:record-stock-movement', {
-          shopId,
-          ...data
-        })
-        return {
-          id: 'local-' + Date.now(),
-          productId: data.productId,
-          type: data.type,
-          quantity: data.quantity,
-          quantityBefore: 0,
-          quantityAfter: data.quantity,
-          note: data.note,
-          costPerUnit: data.costPerUnit,
-          totalCost: data.totalCost,
-          supplierId: data.supplierId,
-          supplierName: data.supplierName,
-          invoiceNo: data.invoiceNo,
-          paymentMethod: data.paymentMethod,
-          doneBy: data.doneBy,
-          createdAt: new Date().toISOString()
-        }
-      }
-      throw err
-    }
+    } catch (err) { throw err }
   },
 
-  getStockPurchases: async (params?: StockPurchaseFilter): Promise<StockPurchaseRecord[]> => {
-    try {
-      if (typeof window !== 'undefined' && (window as any).electronAPI?.getStockPurchases) {
-        return await (window as any).electronAPI.getStockPurchases(params)
-      }
-      if (typeof window !== 'undefined' && (window as any).electronAPI?.dbQuery) {
-        return await (window as any).electronAPI.dbQuery('db:get-stock-purchases', params)
-      }
-      return await apiClient.get<StockPurchaseRecord[]>('/inventory/purchases', { params })
-    } catch (err) {
-      console.warn('[InventoryApi] Failed to get stock purchases:', err)
-      return []
-    }
-  },
+  getStockPurchases: (params?: StockPurchaseFilter): Promise<StockPurchaseRecord[]> => routeBackend(
+    bridge => bridge.getStockPurchases(params),
+    () => apiClient.get<StockPurchaseRecord[]>('/inventory/purchases', {params})
+  ),
 
   getMovementsByProduct: (productId: string): Promise<StockMovementDto[]> =>
     apiClient.get<StockMovementDto[]>(`/inventory/movements/${productId}`)

@@ -8,8 +8,8 @@ namespace CakeShop.Infrastructure.Repositories;
 
 public class CategoryRepository : ICategoryRepository
 {
-    private readonly SqliteConnectionFactory _factory;
-    public CategoryRepository(SqliteConnectionFactory factory) => _factory = factory;
+    private readonly ISqliteConnectionFactory _factory;
+    public CategoryRepository(ISqliteConnectionFactory factory) => _factory = factory;
 
     public async Task<List<Category>> GetAllAsync()
     {
@@ -49,10 +49,11 @@ public class CategoryRepository : ICategoryRepository
         using var connection = _factory.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = @"
-            INSERT INTO categories (id, name, code_prefix, color, icon, sort_order, is_active, created_at)
-            VALUES ($id, $name, $prefix, $color, $icon, $sort, 1, $created);";
+            INSERT INTO categories (id, shop_id, name, code_prefix, color, icon, sort_order, is_active, created_at)
+            VALUES ($id, $shop, $name, $prefix, $color, $icon, $sort, 1, $created);";
         cmd.Parameters.AddWithValue("$id", category.Id);
         cmd.Parameters.AddWithValue("$name", category.Name);
+        cmd.Parameters.AddWithValue("$shop", (object?)category.ShopId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$prefix", category.CodePrefix);
         cmd.Parameters.AddWithValue("$color", category.Color);
         cmd.Parameters.AddWithValue("$icon", category.Icon);
@@ -88,12 +89,13 @@ public class CategoryRepository : ICategoryRepository
     private static Category Map(SqliteDataReader r) => new()
     {
         Id = r.GetString(r.GetOrdinal("id")),
+        ShopId = r.IsDBNull(r.GetOrdinal("shop_id")) ? null : r.GetString(r.GetOrdinal("shop_id")),
         Name = r.GetString(r.GetOrdinal("name")),
         CodePrefix = r.GetString(r.GetOrdinal("code_prefix")),
         Color = r.GetString(r.GetOrdinal("color")),
         Icon = r.GetString(r.GetOrdinal("icon")),
         SortOrder = r.GetInt32(r.GetOrdinal("sort_order")),
         IsActive = r.GetInt32(r.GetOrdinal("is_active")) == 1,
-        CreatedAt = DateTime.Parse(r.GetString(r.GetOrdinal("created_at")))
+        CreatedAt = CakeShop.Application.Services.BusinessTime.ParseUtc(r.GetString(r.GetOrdinal("created_at")))
     };
 }

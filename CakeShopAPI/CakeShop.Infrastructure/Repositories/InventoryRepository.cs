@@ -8,8 +8,8 @@ namespace CakeShop.Infrastructure.Repositories;
 
 public class InventoryRepository : IInventoryRepository
 {
-    private readonly SqliteConnectionFactory _factory;
-    public InventoryRepository(SqliteConnectionFactory factory) => _factory = factory;
+    private readonly ISqliteConnectionFactory _factory;
+    public InventoryRepository(ISqliteConnectionFactory factory) => _factory = factory;
 
     public async Task<InventoryItem?> GetByProductIdAsync(string productId)
     {
@@ -55,8 +55,8 @@ public class InventoryRepository : IInventoryRepository
     {
         Id = r.GetString(r.GetOrdinal("id")),
         ProductId = r.GetString(r.GetOrdinal("product_id")),
-        Quantity = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("quantity"))),
-        MinQuantity = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("min_quantity"))),
-        UpdatedAt = DateTime.Parse(r.GetString(r.GetOrdinal("updated_at")))
+        Quantity = r.GetDecimal(r.GetOrdinal("quantity")),
+        MinQuantity = r.GetDecimal(r.GetOrdinal("min_quantity")),
+        UpdatedAt = CakeShop.Application.Services.BusinessTime.ParseUtc(r.GetString(r.GetOrdinal("updated_at")))
     };
 }

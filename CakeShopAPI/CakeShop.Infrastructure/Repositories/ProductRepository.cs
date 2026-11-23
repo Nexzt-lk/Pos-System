@@ -8,8 +8,8 @@ namespace CakeShop.Infrastructure.Repositories;
 
 public class ProductRepository : IProductRepository
 {
-    private readonly SqliteConnectionFactory _factory;
-    public ProductRepository(SqliteConnectionFactory factory) => _factory = factory;
+    private readonly ISqliteConnectionFactory _factory;
+    public ProductRepository(ISqliteConnectionFactory factory) => _factory = factory;
 
     public async Task<List<Product>> GetAllAsync(bool includeInactive = false, string? shopId = null)
     {
@@ -72,18 +72,19 @@ public class ProductRepository : IProductRepository
     public async Task AddAsync(Product product)
     {
         using var connection = _factory.CreateConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        product.ProductCode ??= ReferenceCodes.Next(connection, transaction, "products");
 
         using (var cmd = connection.CreateCommand())
         {
             cmd.Transaction = transaction;
             cmd.CommandText = @"
                 INSERT INTO products
-                    (id, category_id, shop_id, item_code, name, description, price, cost_price,
+                    (id, category_id, shop_id, item_code, product_code, name, description, price, cost_price,
                      barcode, image_path, unit, track_inventory, is_active,
                      created_at, updated_at, sync_status)
                 VALUES
-                    ($id, $catId, $shopId, $code, $name, $desc, $price, $cost,
+                    ($id, $catId, $shopId, $code, $productCode, $name, $desc, $price, $cost,
                      $barcode, $img, $unit, $track, 1,
                      $created, $updated, 'pending');";
             BindProductParams(cmd, product);
@@ -208,6 +209,7 @@ public class ProductRepository : IProductRepository
         cmd.Parameters.AddWithValue("$id", p.Id);
         cmd.Parameters.AddWithValue("$catId", (object?)p.CategoryId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$code", p.ItemCode);
+        cmd.Parameters.AddWithValue("$productCode", (object?)p.ProductCode ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$name", p.Name);
         cmd.Parameters.AddWithValue("$desc", (object?)p.Description ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$price", p.Price);
@@ -218,23 +220,24 @@ public class ProductRepository : IProductRepository
         cmd.Parameters.AddWithValue("$track", p.TrackInventory ? 1 : 0);
     }
 
-    private static Product Map(SqliteDataReader r) => new()
+    internal static Product Map(SqliteDataReader r) => new()
     {
         Id = r.GetString(r.GetOrdinal("id")),
         CategoryId = r.IsDBNull(r.GetOrdinal("category_id")) ? null : r.GetString(r.GetOrdinal("category_id")),
         ShopId = r.IsDBNull(r.GetOrdinal("shop_id")) ? "b0000000-0000-0000-0000-000000000001" : r.GetString(r.GetOrdinal("shop_id")),
         ItemCode = r.GetString(r.GetOrdinal("item_code")),
+        ProductCode = r.IsDBNull(r.GetOrdinal("product_code")) ? null : r.GetString(r.GetOrdinal("product_code")),
         Name = r.GetString(r.GetOrdinal("name")),
         Description = r.IsDBNull(r.GetOrdinal("description")) ? null : r.GetString(r.GetOrdinal("description")),
-        Price = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("price"))),
-        CostPrice = r.IsDBNull(r.GetOrdinal("cost_price")) ? null : Convert.ToDecimal(r.GetDouble(r.GetOrdinal("cost_price"))),
+        Price = r.GetDecimal(r.GetOrdinal("price")),
+        CostPrice = r.IsDBNull(r.GetOrdinal("cost_price")) ? null : r.GetDecimal(r.GetOrdinal("cost_price")),
         Barcode = r.IsDBNull(r.GetOrdinal("barcode")) ? null : r.GetString(r.GetOrdinal("barcode")),
         ImagePath = r.IsDBNull(r.GetOrdinal("image_path")) ? null : r.GetString(r.GetOrdinal("image_path")),
         Unit = r.GetString(r.GetOrdinal("unit")),
         TrackInventory = r.GetInt32(r.GetOrdinal("track_inventory")) == 1,
         IsActive = r.GetInt32(r.GetOrdinal("is_active")) == 1,
-        CreatedAt = DateTime.Parse(r.GetString(r.GetOrdinal("created_at"))),
-        UpdatedAt = DateTime.Parse(r.GetString(r.GetOrdinal("updated_at"))),
+        CreatedAt = CakeShop.Application.Services.BusinessTime.ParseUtc(r.GetString(r.GetOrdinal("created_at"))),
+        UpdatedAt = CakeShop.Application.Services.BusinessTime.ParseUtc(r.GetString(r.GetOrdinal("updated_at"))),
         SyncStatus = r.GetString(r.GetOrdinal("sync_status"))
     };
 }

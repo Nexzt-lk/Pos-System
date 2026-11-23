@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { Popconfirm } from 'antd'
 import { Product } from '../../types/product'
-import { formatCurrency, formatStockQty } from '../../lib/formatters'
+import { formatCurrency, formatStockQty, formatProductTitle } from '../../lib/formatters'
 import { getProductImageSrc } from '../../lib/imageHelper'
 
 interface ProductCardItemProps {
@@ -141,32 +141,23 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
             position: 'absolute',
             top: 10,
             left: 10,
-            background: 'rgba(255, 255, 255, 0.94)',
+            background: '#f1f5f9',
             backdropFilter: 'blur(8px)',
-            borderRadius: 99,
+            borderRadius: 9999,
             padding: '3px 10px',
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
             boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)',
-            border: '1px solid rgba(226, 232, 240, 0.8)',
+            border: '1px solid #e2e8f0',
             zIndex: 2
           }}
         >
           <span
             style={{
-              width: 7,
-              height: 7,
-              borderRadius: '50%',
-              background: catColor,
-              flexShrink: 0
-            }}
-          />
-          <span
-            style={{
               fontSize: 11,
               fontWeight: 700,
-              color: '#1e293b',
+              color: '#475569',
               maxWidth: 120,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
@@ -252,7 +243,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
       >
         {/* Barcode & Unit Sub-header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-          {product.barcode ? (
+          {(product.item_code || product.barcode) ? (
             <div
               style={{
                 display: 'inline-flex',
@@ -269,11 +260,11 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
               }}
             >
               <Barcode size={13} style={{ color: '#64748b' }} />
-              <span>{product.barcode}</span>
+              <span>{product.item_code || product.barcode}</span>
             </div>
           ) : (
             <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic' }}>
-              No Barcode
+              No Item Code
             </span>
           )}
 
@@ -294,7 +285,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
 
         {/* Product Name */}
         <div
-          title={product.name}
+          title={formatProductTitle(product.name)}
           style={{
             fontSize: 14.5,
             fontWeight: 700,
@@ -307,8 +298,9 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
             overflow: 'hidden'
           }}
         >
-          {product.name}
+          {formatProductTitle(product.name)}
         </div>
+        <span style={{ fontSize: 11, color: "#64748b", fontWeight: 700 }}>{product.product_code || product.productCode}</span>
 
         {/* Description snippet if present */}
         {product.description && (

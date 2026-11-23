@@ -123,12 +123,9 @@ export const InventoryFilters: React.FC<InventoryFiltersProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {/* Stock Segmented */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginRight: 4 }}>
-              Status:
-            </span>
-            <Segmented
+            <Segmented<InventoryFiltersProps["stockFilter"]>
               value={stockFilter}
-              onChange={(val) => setStockFilter(val as any)}
+              onChange={setStockFilter}
               options={[
                 { label: 'All', value: 'all' },
                 { label: `Healthy (${inStockCount})`, value: 'in_stock' },
@@ -155,7 +152,7 @@ export const InventoryFilters: React.FC<InventoryFiltersProps> = ({
                 value={sortBy}
                 onChange={(val) => setSortBy(val)}
                 style={{ width: 175 }}
-                bordered={false}
+                variant="borderless"
                 options={[
                   { value: 'stock_asc', label: 'Stock (Lowest First)' },
                   { value: 'stock_desc', label: 'Stock (Highest First)' },

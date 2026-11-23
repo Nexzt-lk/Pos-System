@@ -9,8 +9,8 @@ namespace CakeShop.Infrastructure.Repositories;
 
 public class StockMovementRepository : IStockMovementRepository
 {
-    private readonly SqliteConnectionFactory _factory;
-    public StockMovementRepository(SqliteConnectionFactory factory) => _factory = factory;
+    private readonly ISqliteConnectionFactory _factory;
+    public StockMovementRepository(ISqliteConnectionFactory factory) => _factory = factory;
 
     public async Task AddAsync(StockMovement movement)
     {
@@ -52,12 +52,14 @@ public class StockMovementRepository : IStockMovementRepository
                 Id = reader.GetString(reader.GetOrdinal("id")),
                 ProductId = reader.GetString(reader.GetOrdinal("product_id")),
                 Type = Enum.Parse<StockMovementType>(reader.GetString(reader.GetOrdinal("type")), true),
-                Quantity = Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("quantity"))),
-                QuantityBefore = Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("quantity_before"))),
-                QuantityAfter = Convert.ToDecimal(reader.GetDouble(reader.GetOrdinal("quantity_after"))),
+                Quantity = reader.GetDecimal(reader.GetOrdinal("quantity")),
+                QuantityBefore = reader.GetDecimal(reader.GetOrdinal("quantity_before")),
+                QuantityAfter = reader.GetDecimal(reader.GetOrdinal("quantity_after")),
                 ReferenceId = reader.IsDBNull(reader.GetOrdinal("reference_id")) ? null : reader.GetString(reader.GetOrdinal("reference_id")),
                 Note = reader.IsDBNull(reader.GetOrdinal("note")) ? null : reader.GetString(reader.GetOrdinal("note")),
-                CreatedAt = DateTime.Parse(reader.GetString(reader.GetOrdinal("created_at")))
+                CostPerUnit = reader.IsDBNull(reader.GetOrdinal("cost_per_unit")) ? null : reader.GetDecimal(reader.GetOrdinal("cost_per_unit")),
+                DoneBy = reader.IsDBNull(reader.GetOrdinal("done_by")) ? null : reader.GetString(reader.GetOrdinal("done_by")),
+                CreatedAt = CakeShop.Application.Services.BusinessTime.ParseUtc(reader.GetString(reader.GetOrdinal("created_at")))
             });
         }
         return result;
