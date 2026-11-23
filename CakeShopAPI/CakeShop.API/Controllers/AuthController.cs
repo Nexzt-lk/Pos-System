@@ -24,20 +24,19 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Logout() { await HttpContext.SignOutAsync(ApiSecurity.Scheme); return NoContent(); }
     private readonly IAuthService _auth;
 
-
     public AuthController(IAuthService auth)
     {
         _auth = auth;
     }
 
     /// <summary>
-    /// Returns all active cashiers/users for counter selection
+    /// Returns shop accounts for owner management
     /// </summary>
     [HttpGet("users")]
     public async Task<IActionResult> GetUsers()
     {
         var users = await _auth.GetActiveUsersAsync();
-        return Ok(users);
+        return Ok(users.Where(u => u.ShopId == User.FindFirstValue("shop")));
     }
 
     /// <summary>
@@ -58,6 +57,13 @@ public class AuthController : ControllerBase
     /// <summary>
     /// Registers a new staff/cashier account
     /// </summary>
+    [HttpDelete("users/{id}")]
+    public async Task<IActionResult> DeleteUser(string id)
+    {
+        await _auth.DeleteUserAsync(id,User.FindFirstValue("shop")!,User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        return NoContent();
+    }
+
     [HttpPost("users")]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request)
     {

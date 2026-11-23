@@ -6,4 +6,5 @@ public interface IAuthService
     Task<List<UserDto>> GetActiveUsersAsync();
     Task<AuthResponseDto> LoginAsync(LoginRequest request);
     Task<UserDto> CreateUserAsync(CreateUserRequest request);
+    Task DeleteUserAsync(string id,string shopId,string actorId);
 }

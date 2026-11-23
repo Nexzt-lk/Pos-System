@@ -1,0 +1,9 @@
+# API authorization (B-3)
+
+ASP.NET Core Cookie Authentication protects an eight-hour, non-sliding session ticket with Data Protection authenticated encryption. The handler verifies ticket integrity and expiry; principal validation enforces issuer nexzt-local-api, audience nexzt-pos, and current account credentials, role, shop and active/reset state. Random GUID bearer tokens are no longer issued or accepted. Cookies are HttpOnly and SameSite Strict. This API is bound to loopback HTTP; use HTTPS with Secure cookies for any remote deployment. Protect the OS account and Data Protection key store.
+
+Authentication is required by default; only login and PIN verification are anonymous. All roles are limited to their assigned shop, including owners. Managers can view reports and manage products, inventory, expenses, shop settings and cashier accounts. Only owners may create managers/owners, change shared categories, trigger whole-database backups or use raw sync. Anonymous calls return 401; role/scope violations return 403, and foreign record IDs return 404. Session credential changes revoke existing tickets on their next request. Logout removes the browser cookie.
+
+The browser must use the same hostname as the API (127.0.0.1 for this configuration) for SameSite cookies. Development origins allowed: http://127.0.0.1:5173 and http://localhost:5173; cross-origin writes from other origins are rejected. Native clients must obtain an API session using the login endpoint and keep its cookie jar. Electron IPC login is separate and does not mint an API session; IPC authorization remains a separate task. API 401/403 responses are no longer treated as network outages.
+
+Validation: The verification workflow builds the API and runs the desktop TypeScript checks, tests, and build. The dedicated API regression project has been removed; these checks do not replace its API authentication and authorization coverage.

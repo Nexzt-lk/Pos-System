@@ -1,21 +1,13 @@
 using CakeShop.Application.DTOs;
 using CakeShop.Application.Interfaces;
 using CakeShop.Domain.Entities;
-
 namespace CakeShop.Application.Services;
-
 public class AuthService : IAuthService
 {
     private readonly IUserRepository _users;
-
     private readonly IAuthSecurity _security;
     public AuthService(IUserRepository users,IAuthSecurity security){_users=users;_security=security;}
-    public async Task<List<UserDto>> GetActiveUsersAsync()
-    {
-        var users = await _users.GetAllAsync(includeInactive: false);
-        return users.Select(MapToDto).ToList();
-    }
-
+    public async Task<List<UserDto>> GetActiveUsersAsync() => (await _users.GetAllAsync(true)).Select(MapToDto).ToList();
     public async Task<AuthResponseDto> LoginAsync(LoginRequest request)
     {
         var username=(request.Username ?? request.Email ?? "").Trim();
@@ -37,19 +29,27 @@ public class AuthService : IAuthService
     }
     public async Task<UserDto> CreateUserAsync(CreateUserRequest request)
     {
-        var user = new User
-        {
-            Name = request.Name,
-            Email = request.Email,
-            PinHash = request.Pin, // Stores PIN
-            Role = request.Role,
-            ShopId = request.ShopId,
-            IsActive = true
-        };
-
+        var username=(request.Username.Length>0?request.Username:request.Email ?? request.Name).Trim().ToLowerInvariant();
+        if(!System.Text.RegularExpressions.Regex.IsMatch(username,@"^[a-z][a-z0-9._-]{2,31}$")||
+           request.Role is not ("owner" or "cashier" or "staff")||string.IsNullOrWhiteSpace(request.ShopId)||
+           request.Password==null||request.Password.Length is < 6 or > 1024)
+            throw new DomainException("A valid username, role and password of 6-1024 characters are required.");
+        if(await _users.GetByEmailAsync(username)!=null)throw new DomainException("Username is already in use.");
+        var user=new User{ Name=username,Email=username,PinHash=CredentialHash.Hash(Guid.NewGuid().ToString("N")),PasswordHash=CredentialHash.Hash(request.Password),Role=request.Role,ShopId=request.ShopId,IsActive=true,CredentialResetRequired=false};
         await _users.AddAsync(user);
+        _security.Audit(user.Id,"account_created");
         return MapToDto(user);
     }
-
-    private static UserDto MapToDto(User u)=>new(){Id=u.Id,ShopId=u.ShopId,Name=u.Name,Email=u.Email,Username=u.Email,Role=u.Role,IsActive=u.IsActive,LastLogin=u.LastLogin,CredentialResetRequired=u.CredentialResetRequired};
+    public async Task DeleteUserAsync(string id,string shopId,string actorId)
+    {
+        if(id==actorId)throw new DomainException("You cannot delete your own account.");
+        var target=await _users.GetByIdAsync(id);
+        if(target==null||target.ShopId!=shopId||!target.IsActive)throw new NotFoundException("Account not found.");
+        if(target.Role=="owner"&&(await _users.GetAllAsync()).Count(u=>u.ShopId==shopId&&u.Role=="owner")<=1)
+            throw new DomainException("The last owner cannot be deleted.");
+        await _users.DeleteAsync(id);
+        if((await _users.GetByIdAsync(id))?.IsActive==true)throw new DomainException("The last owner cannot be deleted.");
+        _security.Audit(id,"account_deleted");
+    }
+    private static UserDto MapToDto(User u)=>new(){Id=u.Id,UserCode=u.UserCode,ShopId=u.ShopId,Name=u.Name,Email=u.Email,Username=u.Email,Role=u.Role,IsActive=u.IsActive,LastLogin=u.LastLogin,CredentialResetRequired=u.CredentialResetRequired};
 }

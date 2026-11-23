@@ -7,8 +7,8 @@ namespace CakeShop.Infrastructure.Repositories;
 
 public class UserRepository : IUserRepository
 {
-    private readonly SqliteConnectionFactory _factory;
-    public UserRepository(SqliteConnectionFactory factory) => _factory = factory;
+    private readonly ISqliteConnectionFactory _factory;
+    public UserRepository(ISqliteConnectionFactory factory) => _factory = factory;
 
     public async Task<List<User>> GetAllAsync(bool includeInactive = false)
     {
@@ -49,20 +49,26 @@ public class UserRepository : IUserRepository
     public async Task AddAsync(User user)
     {
         using var connection = _factory.CreateConnection();
+        using var tx = connection.BeginTransaction(deferred: false);
+        user.UserCode = ReferenceCodes.Next(connection, tx, "users");
         using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = @"
-            INSERT INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active, created_at)
-            VALUES ($id, $shopId, $name, $email, $pin, $pwd, $role, $active, $created);";
+            INSERT INTO users (id, shop_id, user_code, name, email, pin_hash, password_hash, credential_reset_required, role, is_active, created_at)
+            VALUES ($id, $shopId, $userCode, $name, $email, $pin, $pwd, $reset, $role, $active, $created);";
         cmd.Parameters.AddWithValue("$id", user.Id);
+        cmd.Parameters.AddWithValue("$userCode", user.UserCode);
         cmd.Parameters.AddWithValue("$shopId", (object?)user.ShopId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$name", user.Name);
         cmd.Parameters.AddWithValue("$email", (object?)user.Email ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$pin", user.PinHash);
+        cmd.Parameters.AddWithValue("$reset", user.CredentialResetRequired ? 1 : 0);
         cmd.Parameters.AddWithValue("$pwd", (object?)user.PasswordHash ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$role", user.Role);
         cmd.Parameters.AddWithValue("$active", user.IsActive ? 1 : 0);
         cmd.Parameters.AddWithValue("$created", user.CreatedAt.ToString("o"));
         await cmd.ExecuteNonQueryAsync();
+        tx.Commit();
     }
 
     public async Task UpdateAsync(User user)
@@ -96,7 +102,7 @@ public class UserRepository : IUserRepository
     {
         using var connection = _factory.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "UPDATE users SET is_active = 0 WHERE id = $id;";
+        cmd.CommandText = "UPDATE users SET is_active=0 WHERE id=$id AND is_active=1 AND (role<>'owner' OR (SELECT COUNT(*) FROM users WHERE shop_id=(SELECT shop_id FROM users WHERE id=$id) AND role='owner' AND is_active=1)>1);";
         cmd.Parameters.AddWithValue("$id", id);
         await cmd.ExecuteNonQueryAsync();
     }
@@ -104,6 +110,7 @@ public class UserRepository : IUserRepository
     private static User Map(SqliteDataReader r) => new()
     {
         Id = r.GetString(r.GetOrdinal("id")),
+        UserCode = r.IsDBNull(r.GetOrdinal("user_code")) ? null : r.GetString(r.GetOrdinal("user_code")),
         ShopId = r.IsDBNull(r.GetOrdinal("shop_id")) ? null : r.GetString(r.GetOrdinal("shop_id")),
         Name = r.GetString(r.GetOrdinal("name")),
         Email = r.IsDBNull(r.GetOrdinal("email")) ? null : r.GetString(r.GetOrdinal("email")),
@@ -112,7 +119,7 @@ public class UserRepository : IUserRepository
         CredentialResetRequired = r.GetInt32(r.GetOrdinal("credential_reset_required")) != 0,
         Role = r.GetString(r.GetOrdinal("role")),
         IsActive = r.GetInt32(r.GetOrdinal("is_active")) == 1,
-        LastLogin = r.IsDBNull(r.GetOrdinal("last_login")) ? null : DateTime.Parse(r.GetString(r.GetOrdinal("last_login"))),
-        CreatedAt = DateTime.Parse(r.GetString(r.GetOrdinal("created_at")))
+        LastLogin = r.IsDBNull(r.GetOrdinal("last_login")) ? null : CakeShop.Application.Services.BusinessTime.ParseUtc(r.GetString(r.GetOrdinal("last_login"))),
+        CreatedAt = CakeShop.Application.Services.BusinessTime.ParseUtc(r.GetString(r.GetOrdinal("created_at")))
     };
 }

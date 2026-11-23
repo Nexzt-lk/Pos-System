@@ -5,6 +5,7 @@ namespace CakeShop.Application.DTOs;
 public class UserDto
 {
     public string Id { get; set; } = string.Empty;
+    public string? UserCode { get; set; }
 
     [JsonPropertyName("shopId")]
     public string? ShopId { get; set; }
@@ -39,6 +40,7 @@ public class AuthResponseDto
 
 public class CreateUserRequest
 {
+    public string Username { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Email { get; set; }
     public string Pin { get; set; } = string.Empty;
@@ -50,6 +52,7 @@ public class CreateUserRequest
 public class ShopDto
 {
     public string Id { get; set; } = string.Empty;
+    public string? ShopCode { get; set; }
     public string Name { get; set; } = string.Empty;
     public string BranchCode { get; set; } = "B1";
     public string? Address { get; set; }

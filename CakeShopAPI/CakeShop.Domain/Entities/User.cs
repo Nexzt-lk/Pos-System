@@ -3,6 +3,7 @@ namespace CakeShop.Domain.Entities;
 public class User
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string? UserCode { get; set; }
     public string? ShopId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Email { get; set; }
