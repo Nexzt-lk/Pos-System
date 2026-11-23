@@ -28,6 +28,7 @@ public class SyncBatchResult
 public class SyncStatusDto
 {
     public bool IsCloudConnected { get; set; }
+    public OperationStatus? Operation { get; set; }
     public int PendingQueueCount { get; set; }
     public DateTime? LastSyncTime { get; set; }
     public string? CloudUrl { get; set; }
@@ -35,7 +36,6 @@ public class SyncStatusDto
 
 public interface ISyncService
 {
-    Task<SyncBatchResult> PushBatchAsync(SyncBatchRequest request);
     Task<SyncStatusDto> GetSyncStatusAsync();
     Task<int> SyncPendingLocalQueueAsync();
 }

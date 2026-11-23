@@ -21,22 +21,10 @@ public class SyncController : ControllerBase
         return Ok(status);
     }
 
-    [HttpPost]
-    public async Task<IActionResult> PushBatch([FromBody] SyncBatchRequest request)
-    {
-        if (request == null || request.Batch == null || request.Batch.Count == 0)
-        {
-            return Ok(new SyncBatchResult { Success = true, ProcessedCount = 0 });
-        }
-
-        var result = await _syncService.PushBatchAsync(request);
-        return Ok(result);
-    }
-
     [HttpPost("trigger")]
-    public async Task<IActionResult> TriggerManualSync()
+    public async Task<IActionResult> TriggerManualSync([FromServices] IOperationalStatus status)
     {
         var count = await _syncService.SyncPendingLocalQueueAsync();
-        return Ok(new { success = true, count });
+        return Ok(new { success = status.Get("sync").State == "succeeded", count, status = status.Get("sync") });
     }
 }

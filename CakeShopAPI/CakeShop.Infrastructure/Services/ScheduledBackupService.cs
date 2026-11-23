@@ -22,7 +22,7 @@ public class ScheduledBackupService : BackgroundService
         _logger = logger;
 
         var hours = int.TryParse(config["Backup:IntervalHours"], out var h) ? h : 6;
-        _interval = TimeSpan.FromHours(hours);
+        _interval = TimeSpan.FromHours(Math.Clamp(hours,1,168));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -64,7 +64,7 @@ public class ScheduledBackupService : BackgroundService
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
-        // 3. Shutdown Backup: Guaranteed snapshot before closing POS
+        // Best-effort shutdown snapshot; abrupt process termination cannot guarantee this.
         _logger.LogInformation("Application shutting down: triggering Shutdown backup...");
         await TriggerBackupAsync("Shutdown");
 

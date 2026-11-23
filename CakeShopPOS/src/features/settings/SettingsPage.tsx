@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react'
-import { Settings, Printer, Store, Monitor, Wifi, RefreshCw, Database, ShieldCheck, CheckCircle2 } from 'lucide-react'
+import { CloudBackupSettings } from './CloudBackupSettings'
+import React, { useState } from 'react'
+import { Settings, Store, Wifi, Database, ShieldCheck } from 'lucide-react'
 import { message } from 'antd'
 import { useAppStore } from '../../store/appStore'
 import { backupApi } from '../../api/backupApi'
@@ -77,42 +78,7 @@ export const SettingsPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
   const currentTerminalId = useAppStore((state) => state.currentTerminalId)
   const setTerminalId = useAppStore((state) => state.setTerminalId)
-  const isOnline = useAppStore((state) => state.isOnline)
-  const apiUrl = useAppStore((state) => state.apiUrl)
-  const [isTestingPrint, setIsTestingPrint] = useState(false)
-  const [isSyncing, setIsSyncing] = useState(false)
   const [isBackingUp, setIsBackingUp] = useState(false)
-  const [systemPrinters, setSystemPrinters] = useState<any[]>([])
-  const [selectedPrinter, setSelectedPrinter] = useState<string>(localStorage.getItem('selected_printer') || '')
-
-  useEffect(() => {
-    const loadPrinters = async () => {
-      if (window.electronAPI?.getPrinters) {
-        try {
-          const list = await window.electronAPI.getPrinters()
-          if (Array.isArray(list) && list.length > 0) {
-            setSystemPrinters(list)
-            const saved = localStorage.getItem('selected_printer')
-            if (saved && list.some((p: any) => p.name === saved)) {
-              setSelectedPrinter(saved)
-            } else {
-              const thermal = list.find((p: any) => /xp|pos|thermal|receipt|bixolon|epson/i.test(p.name))
-              const def = list.find((p: any) => p.isDefault)
-              const chosen = thermal?.name || def?.name || list[0]?.name || ''
-              if (chosen) {
-                setSelectedPrinter(chosen)
-                localStorage.setItem('selected_printer', chosen)
-              }
-            }
-          }
-        } catch (err) {
-          console.error('Failed to load printers:', err)
-        }
-      }
-    }
-    loadPrinters()
-  }, [])
-
   const handleBackupNow = async () => {
     setIsBackingUp(true)
     try {
@@ -127,44 +93,6 @@ export const SettingsPage: React.FC = () => {
       message.error(err.message || 'Database backup failed')
     } finally {
       setIsBackingUp(false)
-    }
-  }
-
-  const handleTestPrint = async () => {
-    setIsTestingPrint(true)
-    try {
-      if (window.electronAPI) {
-        const res = await window.electronAPI.testPrint(selectedPrinter || undefined)
-        if (res && res.success) {
-          message.success(`Test receipt sent to: ${res.printerUsed || selectedPrinter || 'Printer'}!`)
-        } else {
-          message.warning(`Print notice: ${res?.message || 'Check printer connection'}`)
-        }
-      } else {
-        await new Promise(r => setTimeout(r, 1200))
-        message.info('Thermal test print simulated (Browser mode)')
-      }
-    } catch (err: any) {
-      message.error(err.message || 'Printer test failed')
-    } finally {
-      setIsTestingPrint(false)
-    }
-  }
-
-  const handleManualSync = async () => {
-    setIsSyncing(true)
-    try {
-      if (window.electronAPI) {
-        const res = await window.electronAPI.triggerSync()
-        if (res.success) message.success(`Sync complete! ${res.count} records uploaded.`)
-      } else {
-        await new Promise(r => setTimeout(r, 1500))
-        message.success('Sync simulation complete!')
-      }
-    } catch (err: any) {
-      message.error(err.message || 'Sync failed')
-    } finally {
-      setIsSyncing(false)
     }
   }
 
@@ -188,7 +116,7 @@ export const SettingsPage: React.FC = () => {
             }}>
               <Settings size={20} />
             </div>
-            <span>System & Hardware Settings</span>
+            <span>Settings</span>
             <span style={{
               fontSize: 11,
               fontWeight: 700,
@@ -203,7 +131,7 @@ export const SettingsPage: React.FC = () => {
             </span>
           </div>
           <div className="page-subtitle" style={{ marginTop: 4 }}>
-            Configure branch identity, thermal printer, database backups and cloud sync · <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{currentShop?.name || 'Main Branch'}</span>
+            Configure branch identity and database backups · <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{currentShop?.name || 'Main Branch'}</span>
           </div>
         </div>
       </div>
@@ -220,6 +148,7 @@ export const SettingsPage: React.FC = () => {
           subtitle="Read-only branch identity settings"
         >
           <SettingRow label="Branch Name" value={currentShop?.name} />
+          <SettingRow label="Shop ID" value={currentShop?.shop_code || "—"} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <SettingRow label="Branch Code">
               <div style={{
@@ -286,7 +215,7 @@ export const SettingsPage: React.FC = () => {
           subtitle="Local AppData database storage & immediate safety snapshots"
         >
           <p style={{ fontSize: 12.5, color: '#64748b', lineHeight: 1.6, marginBottom: 14 }}>
-            Local SQLite database engine located in AppData with automatic daily 11:30 PM snapshots and instant manual backup triggers.
+            The desktop keeps data locally. Backups run after startup and every six hours while the app is open. You can also create a backup now.
           </p>
           <div style={{
             background: '#f8fafc',
@@ -301,7 +230,7 @@ export const SettingsPage: React.FC = () => {
             <ShieldCheck size={20} color="#16a34a" />
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Backup Engine</div>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#15803d' }}>Active (Auto Daily + On Demand)</div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#15803d' }}>Scheduled + On Demand</div>
             </div>
             <span style={{
               marginLeft: 'auto',
@@ -313,7 +242,7 @@ export const SettingsPage: React.FC = () => {
               color: '#059669',
               border: '1px solid #a7f3d0'
             }}>
-              Operational
+              Local backups
             </span>
           </div>
           <button
@@ -353,244 +282,11 @@ export const SettingsPage: React.FC = () => {
           </button>
         </SettingCard>
 
-        {/* Thermal Printer */}
-        <SettingCard
-          icon={<Printer size={19} />}
-          iconBg="linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)"
-          iconColor="#15803d"
-          iconBorder="#bbf7d0"
-          title="Thermal Bill Printer (ESC/POS)"
-          subtitle="Direct high-speed receipt printing"
-        >
-          <p style={{ fontSize: 12.5, color: '#64748b', lineHeight: 1.6, marginBottom: 12 }}>
-            Connected USB thermal receipt printers (80mm / 58mm). Standard ESC/POS and Windows spool supported.
-          </p>
-
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-              Detected Windows Receipt Printer
-            </label>
-            {systemPrinters.length > 0 ? (
-              <select
-                value={selectedPrinter}
-                onChange={(e) => {
-                  setSelectedPrinter(e.target.value)
-                  localStorage.setItem('selected_printer', e.target.value)
-                }}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  border: '1.5px solid #cbd5e1',
-                  background: '#ffffff',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: '#0f172a',
-                  cursor: 'pointer'
-                }}
-              >
-                {systemPrinters.map((p: any) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name} {p.isDefault ? '⭐ (Default)' : ''}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div style={{
-                padding: '10px 14px',
-                background: '#f8fafc',
-                borderRadius: 10,
-                border: '1px solid #e2e8f0',
-                fontSize: 12.5,
-                color: '#64748b'
-              }}>
-                Searching for connected printers...
-              </div>
-            )}
-          </div>
-
-          <div style={{
-            background: selectedPrinter ? '#f0fdf4' : '#f8fafc',
-            borderRadius: 10,
-            border: `1px solid ${selectedPrinter ? '#bbf7d0' : '#e2e8f0'}`,
-            padding: '12px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            marginBottom: 16
-          }}>
-            <Printer size={18} color={selectedPrinter ? '#16a34a' : '#94a3b8'} />
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: selectedPrinter ? '#15803d' : '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Hardware Status
-              </div>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: selectedPrinter ? '#166534' : '#475569' }}>
-                {selectedPrinter ? `Ready: ${selectedPrinter}` : 'No printer selected'}
-              </div>
-            </div>
-            {selectedPrinter && (
-              <span style={{
-                marginLeft: 'auto',
-                fontSize: 11,
-                fontWeight: 700,
-                padding: '3px 8px',
-                borderRadius: 99,
-                background: '#ecfdf5',
-                color: '#059669',
-                border: '1px solid #a7f3d0',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4
-              }}>
-                <CheckCircle2 size={12} /> Detected
-              </span>
-            )}
-          </div>
-
-          <button
-            disabled={isTestingPrint || !selectedPrinter}
-            onClick={handleTestPrint}
-            style={{
-              width: '100%',
-              height: 42,
-              borderRadius: 10,
-              background: selectedPrinter ? 'linear-gradient(135deg, #15803d 0%, #166534 100%)' : '#cbd5e1',
-              color: '#ffffff',
-              border: 'none',
-              fontSize: 13,
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              cursor: (isTestingPrint || !selectedPrinter) ? 'not-allowed' : 'pointer',
-              boxShadow: selectedPrinter ? '0 4px 12px rgba(21, 128, 61, 0.25)' : 'none',
-              transition: 'all 0.15s ease',
-              whiteSpace: 'nowrap'
-            }}
-            onMouseEnter={(e) => {
-              if (!isTestingPrint && selectedPrinter) {
-                e.currentTarget.style.transform = 'translateY(-1px)'
-                e.currentTarget.style.boxShadow = '0 6px 16px rgba(79, 70, 229, 0.35)'
-              }
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'none'
-              e.currentTarget.style.boxShadow = selectedPrinter ? '0 4px 12px rgba(79, 70, 229, 0.25)' : 'none'
-            }}
-          >
-            <Printer size={16} />
-            {isTestingPrint ? 'Sending Command to Printer...' : `Print Test Receipt (${selectedPrinter || 'Select Printer'})`}
-          </button>
+        <SettingCard icon={<Wifi size={19}/>} iconBg="#f0f9ff" iconColor="#0284c7" iconBorder="#bae6fd"
+          title="Supabase database backups" subtitle="Local POS with optional online recovery copies">
+          <CloudBackupSettings />
         </SettingCard>
 
-        {/* Cloud Sync */}
-        <SettingCard
-          icon={<Wifi size={19} />}
-          iconBg="linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)"
-          iconColor="#0284c7"
-          iconBorder="#bae6fd"
-          title="Cloud Sync & Supabase"
-          subtitle="Offline-first sync with cloud backup"
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <SettingRow label="Connection Status">
-              <div style={{
-                padding: '10px 14px',
-                background: isOnline ? '#f0fdf4' : '#fffbeb',
-                borderRadius: 10,
-                border: `1px solid ${isOnline ? '#bbf7d0' : '#fef3c7'}`,
-                fontSize: 12.5,
-                fontWeight: 700,
-                color: isOnline ? '#15803d' : '#b45309',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8
-              }}>
-                <span style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: isOnline ? '#16a34a' : '#f59e0b',
-                  display: 'inline-block',
-                  boxShadow: isOnline ? '0 0 6px rgba(22, 163, 74, 0.6)' : 'none'
-                }} />
-                {isOnline ? 'Online — Cloud Sync Active' : 'Offline — Data saved locally'}
-              </div>
-            </SettingRow>
-            <SettingRow label="API Endpoint" value={apiUrl} />
-            <button
-              disabled={isSyncing || !isOnline}
-              onClick={handleManualSync}
-              style={{
-                width: '100%',
-                height: 42,
-                borderRadius: 10,
-                background: isOnline ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)' : '#cbd5e1',
-                color: '#ffffff',
-                border: 'none',
-                fontSize: 13,
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                cursor: (isSyncing || !isOnline) ? 'not-allowed' : 'pointer',
-                boxShadow: isOnline ? '0 4px 12px rgba(2, 132, 199, 0.25)' : 'none',
-                transition: 'all 0.15s ease',
-                whiteSpace: 'nowrap'
-              }}
-              onMouseEnter={(e) => {
-                if (!isSyncing && isOnline) {
-                  e.currentTarget.style.transform = 'translateY(-1px)'
-                  e.currentTarget.style.boxShadow = '0 6px 16px rgba(2, 132, 199, 0.35)'
-                }
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'none'
-                e.currentTarget.style.boxShadow = isOnline ? '0 4px 12px rgba(2, 132, 199, 0.25)' : 'none'
-              }}
-            >
-              <RefreshCw size={15} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
-              {isSyncing ? 'Syncing...' : 'Manual Sync Now'}
-            </button>
-          </div>
-        </SettingCard>
-
-        {/* App Info */}
-        <SettingCard
-          icon={<Monitor size={19} />}
-          iconBg="linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)"
-          iconColor="#475569"
-          iconBorder="#e2e8f0"
-          title="System Information"
-          subtitle="POS software version and build info"
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {[
-              { label: 'App Name', val: 'Wasana Cake POS' },
-              { label: 'Version', val: 'v1.0.0 (Production Build)' },
-              { label: 'Backend API', val: 'Cloud Sync & Local Engine' },
-              { label: 'Database', val: 'SQLite Local Storage' },
-              { label: 'Framework', val: 'Electron + React + Vite' },
-              { label: 'Environment', val: 'Windows 7/8/10/11 · Offline First' },
-            ].map(item => (
-              <div key={item.label} style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '9px 14px',
-                background: '#f8fafc',
-                borderRadius: 8,
-                border: '1px solid #e2e8f0',
-                fontSize: 12
-              }}>
-                <span style={{ color: '#64748b', fontWeight: 600 }}>{item.label}</span>
-                <span style={{ color: '#0f172a', fontWeight: 700 }}>{item.val}</span>
-              </div>
-            ))}
-          </div>
-        </SettingCard>
       </div>
     </div>
   )
