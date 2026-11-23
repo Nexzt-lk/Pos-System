@@ -1,0 +1,29 @@
+name: Secret security
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets-and-desktop-artifacts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: CakeShopPOS/package-lock.json
+      - name: Scan repository history
+        run: node scripts/security-audit.mjs --history
+      - name: Install desktop dependencies
+        working-directory: CakeShopPOS
+        run: npm ci
+      - name: Build and scan desktop artifacts
+        working-directory: CakeShopPOS
+        run: npm run build

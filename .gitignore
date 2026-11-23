@@ -18,6 +18,9 @@ obj/
 .env.test.local
 .env.production.local
 *.env
+appsettings.*.local.json
+secrets/
+secret-replacements.txt
 
 # Keep .env.example
 !.env.example
@@ -51,3 +54,18 @@ dev-data/
 # OS files
 .DS_Store
 Thumbs.db
+
+*.db.owner
+*.db.bak
+*.db.pre-migration.bak
+*.db.*.tmp
+
+# Private backup manifests and cloud session state
+*.db.json
+*.db.cloud-backup.json
+*.db.cloud-backup-pending.json
+*.before-restore-*.bak
+cloud-backup-session.bin
+
+# Private database repair candidates and reports
+database/repair-review/
