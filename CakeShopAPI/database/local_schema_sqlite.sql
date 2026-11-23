@@ -17,6 +17,7 @@ PRAGMA foreign_keys = ON;
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS shops (
     id             TEXT PRIMARY KEY,
+    shop_code       TEXT,
     name           TEXT NOT NULL,              -- "Rasa Cake House - Kandy Branch"
     branch_code    TEXT NOT NULL,              -- "B1", "B2"
     address        TEXT,
@@ -35,12 +36,13 @@ CREATE TABLE IF NOT EXISTS shops (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS users (
     id             TEXT PRIMARY KEY,
+    user_code       TEXT,
     shop_id        TEXT REFERENCES shops(id) ON DELETE SET NULL,
     name           TEXT NOT NULL,              -- "Amara Silva"
     email          TEXT,
-    pin_hash       TEXT NOT NULL,              -- Hash / plain of 6-digit PIN
+    pin_hash       TEXT NOT NULL,              -- Adaptive hash of 6-digit PIN
     password_hash  TEXT,                       -- Hash for password login
-    role           TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'manager', 'cashier')),
+    role           TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'manager', 'cashier', 'staff')),
     is_active      INTEGER DEFAULT 1,
     last_login     TEXT,
     created_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -69,6 +71,7 @@ CREATE TABLE IF NOT EXISTS categories (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS products (
     id              TEXT PRIMARY KEY,
+    product_code    TEXT,
     category_id     TEXT REFERENCES categories(id) ON DELETE SET NULL,
     item_code       TEXT NOT NULL,          -- Auto-generated: "BDY-001", "YOG-001"
     name            TEXT NOT NULL,
@@ -251,16 +254,16 @@ VALUES (
     'Thank you for visiting Wasana Cake - Katugastota! 🎂'
 );
 
--- 2. Users (PIN: 843522)
-INSERT OR REPLACE INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active)
+-- 2. Operator identities; provisioning required before login.
+INSERT OR IGNORE INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active)
 VALUES
-    ('u0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Janaka Ariyarathna (Owner)', 'owner@wasanabakes.lk', '843522', 'JanakaW@2024!', 'owner', 1),
-    ('u0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Sunil Jayasinghe (Manager)', 'manager@wasanabakes.lk', '843522', 'manager123', 'manager', 1),
-    ('u0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Cashier 01', 'cashier1@wasanabakes.lk', '843522', 'WB_Cash1#2024', 'cashier', 1),
-    ('u0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Cashier 02', 'cashier2@wasanabakes.lk', '843522', 'WB_Cash2#2024', 'cashier', 1);
+    ('u0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Janaka Ariyarathna (Owner)', 'owner@wasanabakes.lk', '', '', 'owner', 1),
+    ('u0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Sunil Jayasinghe (Manager)', 'manager@wasanabakes.lk', '', '', 'manager', 1),
+    ('u0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Cashier 01', 'cashier1@wasanabakes.lk', '', '', 'cashier', 1),
+    ('u0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Cashier 02', 'cashier2@wasanabakes.lk', '', '', 'cashier', 1);
 
 -- 3. Categories
-INSERT OR REPLACE INTO categories (id, name, code_prefix, color, icon, sort_order, is_active)
+INSERT OR IGNORE INTO categories (id, name, code_prefix, color, icon, sort_order, is_active)
 VALUES
     ('10eb67e2-985f-4ed6-9339-4504e9ada336', 'Cakes & Gateaux', 'CAK', '#ec4899', 'cake', 1, 1),
     ('50990b73-4919-460f-85f1-848b8f0838f7', 'Sweet Items & Desserts', 'SWT', '#a855f7', 'cookie', 2, 1),
@@ -272,7 +275,7 @@ VALUES
     ('536a3768-5597-4c7c-ad09-c877796aff54', 'Beverages & Coffee', 'BEV', '#10b981', 'coffee', 8, 1);
 
 -- 4. Products (Ritzbury)
-INSERT OR REPLACE INTO products (id, category_id, item_code, name, description, price, cost_price, barcode, unit, track_inventory, is_active, sync_status)
+INSERT OR IGNORE INTO products (id, category_id, item_code, name, description, price, cost_price, barcode, unit, track_inventory, is_active, sync_status)
 VALUES
     ('e21d1c04-aafd-4f21-8913-1a01662dff22', '50990b73-4919-460f-85f1-848b8f0838f7', 'SWT-001', 'Choco-La Kiddies Milk 20g', 'Ritzbury Choco-La Kiddies Milk 20g', 50.00, 0, 'SWT-001', 'pcs', 1, 1, 'synced'),
     ('d56678ff-22b0-48c9-921f-949fea55b7b0', '50990b73-4919-460f-85f1-848b8f0838f7', 'SWT-002', 'Choco-La Milk Sweet 20g', 'Ritzbury Choco-La Milk Sweet 20g', 50.00, 0, 'SWT-002', 'pcs', 1, 1, 'synced'),
@@ -294,7 +297,7 @@ VALUES
     ('343a4b16-bfb2-44f0-ac4c-b2ab1ea5d4b4', '48685b8b-b44d-4caa-b9c1-490155e87ea3', 'BIS-002', 'Chocolate Fingers 40g', 'Ritzbury Chocolate Fingers 40g', 100.00, 0, 'BIS-002', 'pcs', 1, 1, 'synced');
 
 -- 5. Inventory
-INSERT OR REPLACE INTO inventory (id, product_id, quantity, min_quantity, updated_at)
+INSERT OR IGNORE INTO inventory (id, product_id, quantity, min_quantity, updated_at)
 VALUES
     ('6afd7a0e-fa59-4dbb-809c-ab07ae70b1be', 'e21d1c04-aafd-4f21-8913-1a01662dff22', 50, 5, datetime('now')),
     ('be3928d9-39ad-424a-b1c3-8fce54e1a65e', 'd56678ff-22b0-48c9-921f-949fea55b7b0', 50, 5, datetime('now')),

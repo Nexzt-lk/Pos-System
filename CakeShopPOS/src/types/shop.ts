@@ -11,6 +11,7 @@ export interface Shop {
   id: string
   tenant_id: string
   name: string
+  shop_code?: string
   branch_code: string // e.g. "B1", "B2"
   address?: string
   phone?: string
@@ -30,7 +31,7 @@ export interface User {
   name: string
   email?: string
   pin_hash?: string
-  role: 'owner' | 'admin' | 'manager' | 'cashier'
+  role: 'owner' | 'admin' | 'manager' | 'cashier' | 'staff'
   is_active: boolean
   last_login?: string
 }

@@ -31,7 +31,7 @@ public class ExpenseDto
 }
 
 // Report period selector used by the reports endpoints
-public enum ReportPeriod { Daily, Weekly, Monthly }
+public enum ReportPeriod { Daily, Weekly, Monthly, Custom }
 
 public class PaymentBreakdownDto
 {
@@ -41,6 +41,9 @@ public class PaymentBreakdownDto
     public decimal CardAmount { get; set; }
     public int CardCount { get; set; }
     public decimal CardPercentage { get; set; }
+    public decimal TransferAmount { get; set; }
+    public int TransferCount { get; set; }
+    public decimal TransferPercentage { get; set; }
 }
 
 public class CategorySalesDto
@@ -65,10 +68,17 @@ public class SalesReportDto
     public DateTime FromDate { get; set; }
     public DateTime ToDate { get; set; }
     public int OrderCount { get; set; }
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    public decimal PreviousSales { get; set; }
+    public int PreviousOrderCount { get; set; }
+    public decimal TotalSubtotal { get; set; }
+    public List<ReportItemDto> ItemBreakdown { get; set; } = new();
+    public decimal TotalItemsSold { get; set; }
     public decimal TotalSales { get; set; }
     public decimal TotalDiscount { get; set; }
     public decimal TotalTax { get; set; }
-    public decimal NetIncome { get; set; }          // TotalSales - TotalDiscount
+    public decimal NetIncome { get; set; }          // TotalSales - TotalTax
     public decimal TotalExpenses { get; set; }
     public decimal ProfitEstimate { get; set; }      // NetIncome - CostOfGoodsSold - TotalExpenses
     public decimal CostOfGoodsSold { get; set; }
@@ -76,6 +86,7 @@ public class SalesReportDto
     public List<CategorySalesDto> CategoryBreakdown { get; set; } = new();
     public PeakHourDto? PeakSlot { get; set; }
     public List<TopProductDto> TopProducts { get; set; } = new();
+    public List<ReportTimelineDto> Timeline { get; set; } = new();
     public List<DailyBreakdownDto> DailyBreakdown { get; set; } = new();
     public List<OrderDto> RecentOrders { get; set; } = new();
 }
@@ -93,4 +104,29 @@ public class DailyBreakdownDto
     public decimal Sales { get; set; }
     public decimal Expenses { get; set; }
     public int OrderCount { get; set; }
+}
+
+public class ReportItemDto
+{
+    public string ProductId { get; set; } = "";
+    public string ProductName { get; set; } = "";
+    public string ItemCode { get; set; } = "";
+    public string CategoryName { get; set; } = "";
+    public decimal AverageUnitPrice { get; set; }
+    public decimal AverageCostPrice { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal Discount { get; set; }
+    public decimal Revenue { get; set; }
+    public decimal Cost { get; set; }
+}
+
+public class ReportTimelineDto
+{
+    public string Label { get; set; } = "";
+    public string? Date { get; set; }
+    public string? Hour { get; set; }
+    public decimal Revenue { get; set; }
+    public int Orders { get; set; }
+    public decimal Discount { get; set; }
+    public decimal AvgTicket => Orders > 0 ? Math.Round(Revenue / Orders, 2, MidpointRounding.AwayFromZero) : 0;
 }

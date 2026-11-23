@@ -25,6 +25,8 @@ export interface Product {
   categoryColor?: string
   item_code?: string
   itemCode?: string
+  product_code?: string
+  productCode?: string
   name: string
   description?: string
   price: number // LKR selling price
@@ -60,6 +62,8 @@ export function normalizeProduct(raw: any, shopId: string = 'default'): Product 
     categoryColor: raw.categoryColor || raw.category_color || '#6366f1',
     item_code: raw.item_code || raw.itemCode || '',
     itemCode: raw.itemCode || raw.item_code || '',
+    product_code: raw.product_code || raw.productCode || '',
+    productCode: raw.productCode || raw.product_code || '',
     name: raw.name || '',
     description: raw.description || '',
     price: Number(raw.price) || 0,

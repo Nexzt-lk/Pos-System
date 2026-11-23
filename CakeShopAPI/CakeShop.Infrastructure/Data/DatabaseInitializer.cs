@@ -6,10 +6,10 @@ namespace CakeShop.Infrastructure.Data;
 // Safe to run every time the app starts — every statement uses "IF NOT EXISTS".
 public class DatabaseInitializer
 {
-    private readonly SqliteConnectionFactory _factory;
+    private readonly ISqliteConnectionFactory _factory;
     private readonly string _schemaFilePath;
 
-    public DatabaseInitializer(SqliteConnectionFactory factory, string schemaFilePath)
+    public DatabaseInitializer(ISqliteConnectionFactory factory, string schemaFilePath)
     {
         _factory = factory;
         _schemaFilePath = schemaFilePath;
@@ -25,155 +25,70 @@ public class DatabaseInitializer
         command.ExecuteNonQuery();
 
         EnsureColumnsExist(connection);
+        ExpandUserRoles(connection);
+        InventoryOperationMigration.Apply(connection);
+        using (var migration = connection.CreateCommand())
+        {
+            migration.CommandText = "CREATE TABLE IF NOT EXISTS order_counters(prefix TEXT PRIMARY KEY, last_seq INTEGER NOT NULL); CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_number ON orders(order_no); CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_local_id ON orders(local_id) WHERE local_id IS NOT NULL AND local_id != '';";
+            migration.ExecuteNonQuery();
+        }
         SeedDefaultShopIfEmpty(connection);
-        SeedBranch2IfMissing(connection);
+
         SeedDefaultUsersIfEmpty(connection);
         SeedDefaultCategoriesIfEmpty(connection);
+        CakeShop.Infrastructure.Services.AuthSecurity.Migrate(connection);
+        MoneyMigration.Apply(connection);
+        ReferenceCodes.Migrate(connection);
+        using var info = connection.CreateCommand();
+        info.CommandText = "SELECT COUNT(*) FROM pragma_table_info('stock_movements') WHERE name='done_by';";
+        if (Convert.ToInt32(info.ExecuteScalar()) == 0)
+        {
+            info.CommandText = "ALTER TABLE stock_movements ADD COLUMN done_by TEXT;";
+            info.ExecuteNonQuery();
+        }
+    }
+
+    private static void ExpandUserRoles(SqliteConnection connection)
+    {
+        using var query=connection.CreateCommand();
+        query.CommandText="SELECT sql FROM sqlite_master WHERE type='table' AND name='users'";
+        var original=query.ExecuteScalar()?.ToString() ?? throw new InvalidOperationException("Users table missing");
+        if(original.Contains("'staff'"))return;
+        var changed=original.Replace("'owner', 'admin', 'manager', 'cashier'","'owner', 'admin', 'manager', 'cashier', 'staff'");
+        if(changed==original)throw new InvalidOperationException("Unknown users role schema");
+        changed=System.Text.RegularExpressions.Regex.Replace(changed,@"^CREATE TABLE (IF NOT EXISTS )?users", "CREATE TABLE users_role_migration",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        using var command=connection.CreateCommand();
+        command.CommandText="PRAGMA foreign_keys=OFF";command.ExecuteNonQuery();
+        try {
+            command.CommandText="BEGIN IMMEDIATE";command.ExecuteNonQuery();
+            command.CommandText=changed;command.ExecuteNonQuery();
+            command.CommandText="INSERT INTO users_role_migration SELECT * FROM users; DROP TABLE users; ALTER TABLE users_role_migration RENAME TO users; CREATE INDEX idx_users_shop ON users(shop_id); CREATE INDEX idx_users_role ON users(role);";
+            command.ExecuteNonQuery();
+            command.CommandText="PRAGMA foreign_key_check";
+            using(var check=command.ExecuteReader())if(check.Read())throw new InvalidOperationException("User role migration found broken references");
+            command.CommandText="COMMIT";command.ExecuteNonQuery();
+        } catch { command.CommandText="ROLLBACK";command.ExecuteNonQuery();throw; }
+        finally { command.CommandText="PRAGMA foreign_keys=ON";command.ExecuteNonQuery(); }
     }
 
     private static void EnsureColumnsExist(SqliteConnection connection)
     {
-        var migrations = new[]
+        foreach (var table in new[] { "products", "orders", "expenses", "inventory", "stock_movements", "categories" })
         {
-            "ALTER TABLE products ADD COLUMN shop_id TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001';",
-            "ALTER TABLE orders ADD COLUMN shop_id TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001';",
-            "ALTER TABLE expenses ADD COLUMN shop_id TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001';",
-            "ALTER TABLE inventory ADD COLUMN shop_id TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001';",
-            "ALTER TABLE stock_movements ADD COLUMN shop_id TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001';",
-            "UPDATE products SET shop_id = 'b0000000-0000-0000-0000-000000000001' WHERE shop_id IS NULL OR shop_id = '';",
-            "UPDATE orders SET shop_id = 'b0000000-0000-0000-0000-000000000001' WHERE shop_id IS NULL OR shop_id = '';",
-            "UPDATE expenses SET shop_id = 'b0000000-0000-0000-0000-000000000001' WHERE shop_id IS NULL OR shop_id = '';"
-        };
-        foreach (var sql in migrations)
-        {
-            try
+            var columns = new HashSet<string>();
+            using (var info = connection.CreateCommand())
             {
-                using var cmd = connection.CreateCommand();
-                cmd.CommandText = sql;
-                cmd.ExecuteNonQuery();
+                info.CommandText = $"PRAGMA table_info({table});";
+                using var reader = info.ExecuteReader();
+                while (reader.Read()) columns.Add(reader.GetString(1));
             }
-            catch { /* already exists */ }
-        }
-
-        try
-        {
-            using var checkCmd = connection.CreateCommand();
-            checkCmd.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name='products';";
-            var currentSql = checkCmd.ExecuteScalar()?.ToString() ?? "";
-
-            if (currentSql.Contains("UNIQUE(barcode)") || currentSql.Contains("UNIQUE (barcode)") ||
-                currentSql.Contains("UNIQUE(item_code)") || currentSql.Contains("UNIQUE (item_code)"))
+            if (!columns.Contains("shop_id"))
             {
-                using var rebuildCmd = connection.CreateCommand();
-                rebuildCmd.CommandText = @"
-                    CREATE TABLE products_new (
-                        id              TEXT PRIMARY KEY,
-                        category_id     TEXT REFERENCES categories(id) ON DELETE SET NULL,
-                        item_code       TEXT NOT NULL,
-                        name            TEXT NOT NULL,
-                        description     TEXT,
-                        price           REAL NOT NULL,
-                        cost_price      REAL,
-                        barcode         TEXT,
-                        image_path      TEXT,
-                        unit            TEXT DEFAULT 'pcs',
-                        track_inventory INTEGER DEFAULT 1,
-                        is_active       INTEGER DEFAULT 1,
-                        shop_id         TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
-                        created_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-                        updated_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-                        local_id        TEXT,
-                        sync_status     TEXT DEFAULT 'pending' CHECK (sync_status IN ('pending','synced','conflict'))
-                    );
-
-                    INSERT INTO products_new (
-                        id, category_id, item_code, name, description, price, cost_price,
-                        barcode, image_path, unit, track_inventory, is_active, shop_id,
-                        created_at, updated_at, local_id, sync_status
-                    )
-                    SELECT 
-                        id, category_id, item_code, name, description, price, cost_price,
-                        barcode, image_path, unit, track_inventory, is_active,
-                        COALESCE(shop_id, 'b0000000-0000-0000-0000-000000000001'),
-                        created_at, updated_at,
-                        NULL,
-                        sync_status
-                    FROM products;
-
-                    DROP TABLE products;
-                    ALTER TABLE products_new RENAME TO products;
-                ";
-                rebuildCmd.ExecuteNonQuery();
+                using var alter = connection.CreateCommand();
+                alter.CommandText = $"ALTER TABLE {table} ADD COLUMN shop_id TEXT;";
+                alter.ExecuteNonQuery();
             }
-
-            using var idxCmd = connection.CreateCommand();
-            idxCmd.CommandText = @"
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_products_shop_barcode 
-                ON products(shop_id, barcode) 
-                WHERE barcode IS NOT NULL AND barcode != '';
-
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_products_shop_item_code 
-                ON products(shop_id, item_code) 
-                WHERE item_code IS NOT NULL AND item_code != '';
-
-                CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
-                CREATE INDEX IF NOT EXISTS idx_products_shop ON products(shop_id);
-            ";
-            idxCmd.ExecuteNonQuery();
         }
-        catch { }
-    }
-
-    private static void SeedBranch2IfMissing(SqliteConnection connection)
-    {
-        try
-        {
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText = @"
-                INSERT OR IGNORE INTO shops (id, name, branch_code, address, phone, email, currency, receipt_footer)
-                VALUES (
-                  'b0000000-0000-0000-0000-000000000002',
-                  'Wasana Cake - Poojapitiya',
-                  'B2',
-                  'Wasana Cake, Poojapitiya Road, Poojapitiya',
-                  '071-1172201',
-                  'poojapitiya@wasanacake.com',
-                  'LKR',
-                  'Thank you for visiting Wasana Cake - Poojapitiya! 🎂'
-                );
-                UPDATE shops
-                SET name = 'Wasana Cake - Poojapitiya',
-                    branch_code = 'B2',
-                    address = 'Wasana Cake, Poojapitiya Road, Poojapitiya',
-                    phone = '071-1172201',
-                    email = 'poojapitiya@wasanacake.com',
-                    receipt_footer = 'Thank you for visiting Wasana Cake - Poojapitiya! 🎂'
-                WHERE id = 'b0000000-0000-0000-0000-000000000002';
-
-                INSERT OR IGNORE INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active)
-                VALUES (
-                  'u0000000-0000-0000-0000-000000000005',
-                  'b0000000-0000-0000-0000-000000000002',
-                  'Wasana Cake - Poojapitiya',
-                  'branch2@wasanacake.com',
-                  '886655',
-                  '886655',
-                  'cashier',
-                  1
-                );
-                UPDATE users
-                SET shop_id = 'b0000000-0000-0000-0000-000000000002',
-                    name = 'Wasana Cake - Poojapitiya',
-                    email = 'branch2@wasanacake.com',
-                    pin_hash = '886655',
-                    password_hash = '886655',
-                    role = 'cashier',
-                    is_active = 1
-                WHERE id = 'u0000000-0000-0000-0000-000000000005';
-            ";
-            cmd.ExecuteNonQuery();
-        }
-        catch { }
     }
 
     private static void SeedDefaultShopIfEmpty(SqliteConnection connection)
@@ -199,10 +114,10 @@ public class DatabaseInitializer
 
         var defaultUsers = new (string Id, string Name, string Email, string Role, string Pin, string Password)[]
         {
-            ("u0000000-0000-0000-0000-000000000001", "Janaka Ariyarathna (Owner)", "owner@wasanabakes.lk", "owner", "843522", "JanakaW@2024!"),
-            ("u0000000-0000-0000-0000-000000000002", "Sunil Jayasinghe (Manager)", "manager@wasanabakes.lk", "manager", "843522", "manager123"),
-            ("u0000000-0000-0000-0000-000000000003", "Cashier 01", "cashier1@wasanabakes.lk", "cashier", "843522", "WB_Cash1#2024"),
-            ("u0000000-0000-0000-0000-000000000004", "Cashier 02", "cashier2@wasanabakes.lk", "cashier", "843522", "WB_Cash2#2024")
+            ("u0000000-0000-0000-0000-000000000001", "Janaka Ariyarathna (Owner)", "owner@wasanabakes.lk", "owner", "", ""),
+            ("u0000000-0000-0000-0000-000000000002", "Sunil Jayasinghe (Manager)", "manager@wasanabakes.lk", "manager", "", ""),
+            ("u0000000-0000-0000-0000-000000000003", "Cashier 01", "cashier1@wasanabakes.lk", "cashier", "", ""),
+            ("u0000000-0000-0000-0000-000000000004", "Cashier 02", "cashier2@wasanabakes.lk", "cashier", "", "")
         };
 
         foreach (var u in defaultUsers)

@@ -3,11 +3,12 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <UserSecretsId>nexzt-pos-api-development</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
   </ItemGroup>
-  <ItemGroup>
+  <ItemGroup>   
     <ProjectReference Include="..\CakeShop.Domain\CakeShop.Domain.csproj" />
     <ProjectReference Include="..\CakeShop.Application\CakeShop.Application.csproj" />
     <ProjectReference Include="..\CakeShop.Infrastructure\CakeShop.Infrastructure.csproj" />

@@ -8,6 +8,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:5292/api'
 
 export const axiosInstance = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json'
   },
@@ -21,17 +22,13 @@ axiosInstance.interceptors.request.use(
     if (apiStatus === 'offline') {
       if (Date.now() < nextCheckTime) {
         // Instantly reject to prevent ANY network delay (drops load time to 0s)
-        return Promise.reject(new Error('API is currently offline, using local database fallback'))
+        return Promise.reject(new Error('The API is unavailable. Please retry shortly.'))
       } else {
         // Try once every 10 seconds with a very short timeout to see if it's back
         config.timeout = 500
       }
     }
 
-    const token = localStorage.getItem('auth_token')
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`
-    }
     return config
   },
   (error) => Promise.reject(error)
@@ -44,6 +41,7 @@ axiosInstance.interceptors.response.use(
     return response
   },
   (error) => {
+    if (error.response) { apiStatus = 'online'; error.message = error.response.data?.title || error.response.data?.message || error.message; return Promise.reject(error) }
     if (apiStatus !== 'offline') {
       console.warn('[API Client] Backend server unreachable, switching to offline mode.')
     }
@@ -64,12 +62,6 @@ axiosInstance.interceptors.response.use(
   }
 )
 
-const triggerAutoSync = () => {
-  if (typeof window !== 'undefined' && (window as any).electronAPI?.triggerSync) {
-    (window as any).electronAPI.triggerSync().catch(() => { })
-  }
-}
-
 // Typed API client wrapper extracting response.data
 export const apiClient = {
   get: async <T>(url: string, config?: AxiosRequestConfig): Promise<T> => {
@@ -78,22 +70,18 @@ export const apiClient = {
   },
   post: async <T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> => {
     const response = await axiosInstance.post<T>(url, data, config)
-    triggerAutoSync()
     return response.data
   },
   put: async <T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> => {
     const response = await axiosInstance.put<T>(url, data, config)
-    triggerAutoSync()
     return response.data
   },
   delete: async <T>(url: string, config?: AxiosRequestConfig): Promise<T> => {
     const response = await axiosInstance.delete<T>(url, config)
-    triggerAutoSync()
     return response.data
   },
   patch: async <T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> => {
     const response = await axiosInstance.patch<T>(url, data, config)
-    triggerAutoSync()
     return response.data
   },
   instance: axiosInstance

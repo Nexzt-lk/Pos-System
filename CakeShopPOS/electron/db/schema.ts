@@ -2,6 +2,7 @@ export const LOCAL_SCHEMA_SQL = `
 -- 1. Shops / Branches
 CREATE TABLE IF NOT EXISTS shops (
     id             TEXT PRIMARY KEY,
+    shop_code       TEXT,
     name           TEXT NOT NULL,
     branch_code    TEXT NOT NULL,
     address        TEXT,
@@ -17,12 +18,13 @@ CREATE TABLE IF NOT EXISTS shops (
 -- 2. Users (Owners / Managers / Cashiers)
 CREATE TABLE IF NOT EXISTS users (
     id             TEXT PRIMARY KEY,
+    user_code       TEXT,
     shop_id        TEXT REFERENCES shops(id) ON DELETE SET NULL,
     name           TEXT NOT NULL,
     email          TEXT,
     pin_hash       TEXT NOT NULL,
     password_hash  TEXT,
-    role           TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'manager', 'cashier')),
+    role           TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'manager', 'cashier', 'staff')),
     is_active      INTEGER DEFAULT 1,
     last_login     TEXT,
     created_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -45,6 +47,7 @@ CREATE TABLE IF NOT EXISTS categories (
 -- 4. Products
 CREATE TABLE IF NOT EXISTS products (
     id              TEXT PRIMARY KEY,
+    product_code    TEXT,
     category_id     TEXT REFERENCES categories(id) ON DELETE SET NULL,
     item_code       TEXT NOT NULL,
     name            TEXT NOT NULL,

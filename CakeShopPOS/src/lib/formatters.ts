@@ -1,3 +1,5 @@
+export const formatProductTitle = (name: string): string => name.replace(/\s+-\s+(?:Low Stock|Out of Stock)\s*$/i, '')
+
 import dayjs from 'dayjs'
 
 /**
