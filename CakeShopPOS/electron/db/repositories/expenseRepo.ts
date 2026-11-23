@@ -1,3 +1,4 @@
+import { toMinor } from '../../../shared/pricing'
 import { getDatabase } from '../database'
 import { v4 as uuidv4 } from 'uuid'
 import dayjs from 'dayjs'
@@ -45,15 +46,22 @@ export interface ExpenseInput {
   addedBy?: string
 }
 
+function validateExpense(data: ExpenseInput): void {
+  if (!data.shopId || typeof data.description !== 'string' || !data.description.trim() || data.description.length > 2000) throw new Error('Shop and expense description are required')
+  if (toMinor(data.amount) <= 0) throw new Error('Expense amount must be positive')
+  if (data.expenseDate && (!/^\d{4}-\d{2}-\d{2}$/.test(data.expenseDate) || dayjs(data.expenseDate).format('YYYY-MM-DD') !== data.expenseDate)) throw new Error('Invalid expense date')
+  if (data.paymentMethod && !['CASH','CARD','TRANSFER'].includes(data.paymentMethod)) throw new Error('Invalid expense payment method')
+}
 export const expenseRepo = {
   getAll: async (params?: ExpenseFilterParams): Promise<any[]> => {
     const db = await getDatabase()
+    if (!params?.shopId) throw new Error('Shop is required')
     let query = `SELECT * FROM expenses WHERE 1=1`
     const sqlParams: any[] = []
 
-    if (params?.shopId && params.shopId !== 'all') {
-      query += ` AND (shop_id = ? OR (shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))`
-      sqlParams.push(params.shopId, params.shopId)
+    if (params?.shopId) {
+      query += ` AND shop_id = ?`
+      sqlParams.push(params.shopId)
     }
 
     if (params?.from) {
@@ -101,9 +109,9 @@ export const expenseRepo = {
     }))
   },
 
-  getById: async (id: string): Promise<any | null> => {
+  getById: async (id: string, shopId: string): Promise<any | null> => {
     const db = await getDatabase()
-    const r = db.queryOne<DBExpense>(`SELECT * FROM expenses WHERE id = ? OR local_id = ? LIMIT 1`, [id, id])
+    const r = db.queryOne<DBExpense>(`SELECT * FROM expenses WHERE id = ? AND shop_id = ? LIMIT 1`, [id, shopId])
     if (!r) return null
 
     return {
@@ -127,200 +135,48 @@ export const expenseRepo = {
   },
 
   create: async (data: ExpenseInput): Promise<any> => {
-    const db = await getDatabase()
-    const id = data.id || uuidv4()
-    const shopId = data.shopId || 'b0000000-0000-0000-0000-000000000001'
-    const localId = 'exp-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900)
-    const expenseDate = data.expenseDate
-      ? dayjs(data.expenseDate).format('YYYY-MM-DD')
-      : dayjs().format('YYYY-MM-DD')
-    const category = data.category || 'Other'
-    const description = (data.description || 'Expense').trim()
-    const amount = Number(data.amount) || 0
-    const addedBy = data.addedBy || 'Cashier'
-    const linkedProductId = data.linkedProductId || null
-    const linkedStockMovementId = data.linkedStockMovementId || null
-    const supplierId = data.supplierId || null
-    const supplierName = data.supplierName || null
-    const invoiceNo = data.invoiceNo || null
-    const paymentMethod = data.paymentMethod || 'CASH'
-
-    db.run(
-      `
-      INSERT INTO expenses (
-        id, shop_id, category, description, amount, expense_date,
-        linked_product_id, linked_stock_movement_id, supplier_id,
-        supplier_name, invoice_no, payment_method, added_by,
-        created_at, local_id, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, 'pending')
-    `,
-      [
-        id,
-        shopId,
-        category,
-        description,
-        amount,
-        expenseDate,
-        linkedProductId,
-        linkedStockMovementId,
-        supplierId,
-        supplierName,
-        invoiceNo,
-        paymentMethod,
-        addedBy,
-        localId
-      ]
-    )
-
-    // Enqueue in sync_queue for cloud mirroring
-    const payload = JSON.stringify({
-      id,
-      shop_id: shopId,
-      local_id: localId,
-      category,
-      description,
-      amount,
-      expense_date: expenseDate,
-      added_by: addedBy,
-      linked_product_id: linkedProductId,
-      linked_stock_movement_id: linkedStockMovementId,
-      supplier_id: supplierId,
-      supplier_name: supplierName,
-      invoice_no: invoiceNo,
-      payment_method: paymentMethod
+    validateExpense(data)
+    const db = await getDatabase(), id = uuidv4(), localId = uuidv4()
+    db.batch(() => {
+      db.run("INSERT INTO expenses (id,shop_id,category,description,amount,expense_date,linked_product_id,linked_stock_movement_id,supplier_id,supplier_name,invoice_no,payment_method,added_by,created_at,local_id,sync_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),?,'pending')",
+        [id,data.shopId!,data.category||'Other',data.description.trim(),data.amount.toFixed(2),data.expenseDate||dayjs().format('YYYY-MM-DD'),
+          data.linkedProductId||null,data.linkedStockMovementId||null,data.supplierId||null,data.supplierName||null,data.invoiceNo||null,data.paymentMethod||'CASH',data.addedBy||null,localId])
+      const row = db.queryOne<DBExpense>('SELECT * FROM expenses WHERE id=?',[id])!
+      db.run("INSERT INTO sync_queue(table_name,operation,record_id,payload,status,created_at) VALUES ('expenses','INSERT',?,?,'pending',datetime('now'))",[id,JSON.stringify(row)])
     })
-
-    db.run(
-      `
-      INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
-      VALUES ('expenses', 'INSERT', ?, ?, 'pending', datetime('now'))
-    `,
-      [id, payload]
-    )
-
-    db.save()
-
-    return {
-      id,
-      shopId,
-      localId,
-      category,
-      description,
-      amount,
-      expenseDate,
-      linkedProductId,
-      linkedStockMovementId,
-      supplierId,
-      supplierName,
-      invoiceNo,
-      paymentMethod,
-      addedBy,
-      syncStatus: 'pending',
-      createdAt: new Date().toISOString()
-    }
+    return expenseRepo.getById(id,data.shopId!)
   },
-
   update: async (id: string, data: ExpenseInput): Promise<any> => {
+    validateExpense(data)
     const db = await getDatabase()
-    const expenseDate = data.expenseDate
-      ? dayjs(data.expenseDate).format('YYYY-MM-DD')
-      : dayjs().format('YYYY-MM-DD')
-    const category = data.category || 'Other'
-    const description = (data.description || '').trim()
-    const amount = Number(data.amount) || 0
-    const addedBy = data.addedBy || 'Cashier'
-
-    db.run(
-      `
-      UPDATE expenses SET
-        category = ?,
-        description = ?,
-        amount = ?,
-        expense_date = ?,
-        supplier_id = COALESCE(?, supplier_id),
-        supplier_name = COALESCE(?, supplier_name),
-        invoice_no = COALESCE(?, invoice_no),
-        payment_method = COALESCE(?, payment_method),
-        added_by = COALESCE(?, added_by),
-        sync_status = 'pending'
-      WHERE id = ? OR local_id = ?
-    `,
-      [
-        category,
-        description,
-        amount,
-        expenseDate,
-        data.supplierId || null,
-        data.supplierName || null,
-        data.invoiceNo || null,
-        data.paymentMethod || null,
-        addedBy,
-        id,
-        id
-      ]
-    )
-
-    const payload = JSON.stringify({
-      id,
-      category,
-      description,
-      amount,
-      expense_date: expenseDate,
-      supplier_id: data.supplierId || null,
-      supplier_name: data.supplierName || null,
-      invoice_no: data.invoiceNo || null,
-      payment_method: data.paymentMethod || null,
-      added_by: addedBy
+    db.batch(() => {
+      if (!db.queryOne('SELECT id FROM expenses WHERE id=? AND shop_id=?',[id,data.shopId!])) throw new Error('Expense not found in this shop')
+      db.run("UPDATE expenses SET category=?,description=?,amount=?,expense_date=?,supplier_id=?,supplier_name=?,invoice_no=?,payment_method=?,sync_status='pending' WHERE id=? AND shop_id=?",
+        [data.category||'Other',data.description.trim(),data.amount.toFixed(2),data.expenseDate||dayjs().format('YYYY-MM-DD'),data.supplierId||null,data.supplierName||null,data.invoiceNo||null,data.paymentMethod||'CASH',id,data.shopId!])
+      const row = db.queryOne<DBExpense>('SELECT * FROM expenses WHERE id=?',[id])!
+      db.run("INSERT INTO sync_queue(table_name,operation,record_id,payload,status,created_at) VALUES ('expenses','UPDATE',?,?,'pending',datetime('now'))",[id,JSON.stringify(row)])
     })
-
-    db.run(
-      `
-      INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
-      VALUES ('expenses', 'UPDATE', ?, ?, 'pending', datetime('now'))
-    `,
-      [id, payload]
-    )
-
-    db.save()
-
-    return {
-      id,
-      category,
-      description,
-      amount,
-      expenseDate,
-      supplierId: data.supplierId,
-      supplierName: data.supplierName,
-      invoiceNo: data.invoiceNo,
-      paymentMethod: data.paymentMethod,
-      addedBy,
-      syncStatus: 'pending'
-    }
+    return expenseRepo.getById(id,data.shopId!)
   },
-
-  delete: async (id: string): Promise<void> => {
+  delete: async (id: string, shopId: string): Promise<void> => {
     const db = await getDatabase()
-    db.run(`DELETE FROM expenses WHERE id = ? OR local_id = ?`, [id, id])
-
-    db.run(
-      `
-      INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
-      VALUES ('expenses', 'DELETE', ?, ?, 'pending', datetime('now'))
-    `,
-      [id, JSON.stringify({ id })]
-    )
-
-    db.save()
+    db.batch(() => {
+      const row = db.queryOne<DBExpense>('SELECT * FROM expenses WHERE id=? AND shop_id=?',[id,shopId])
+      if (!row) throw new Error('Expense not found in this shop')
+      db.run('DELETE FROM expenses WHERE id=? AND shop_id=?',[id,shopId])
+      db.run("INSERT INTO sync_queue(table_name,operation,record_id,payload,status,created_at) VALUES ('expenses','DELETE',?,?,'pending',datetime('now'))",[id,JSON.stringify({id,shop_id:shopId,local_id:row.local_id})])
+    })
   },
 
   getSummary: async (params?: ExpenseFilterParams): Promise<any> => {
     const db = await getDatabase()
+    if (!params?.shopId) throw new Error('Shop is required')
     let whereClause = `WHERE 1=1`
     const sqlParams: any[] = []
 
-    if (params?.shopId && params.shopId !== 'all') {
-      whereClause += ` AND (shop_id = ? OR (shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))`
-      sqlParams.push(params.shopId, params.shopId)
+    if (params?.shopId) {
+      whereClause += ` AND shop_id = ?`
+      sqlParams.push(params.shopId)
     }
 
     if (params?.from) {
@@ -343,7 +199,7 @@ export const expenseRepo = {
         COALESCE(sum(amount), 0) as total_amount,
         count(*) as count,
         COALESCE(avg(amount), 0) as avg_amount,
-        COALESCE(max(amount), 0) as max_amount
+        COALESCE(max(CAST(amount AS NUMERIC)), 0) as max_amount
       FROM expenses
       ${whereClause}
     `,
@@ -371,18 +227,18 @@ export const expenseRepo = {
     const todayStr = dayjs().format('YYYY-MM-DD')
     let todayQuery = `SELECT COALESCE(sum(amount), 0) as today_total, count(*) as today_count FROM expenses WHERE substr(expense_date, 1, 10) = ?`
     const todayParams: any[] = [todayStr]
-    if (params?.shopId && params.shopId !== 'all') {
-      todayQuery += ` AND (shop_id = ? OR (shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))`
-      todayParams.push(params.shopId, params.shopId)
+    if (params?.shopId) {
+      todayQuery += ` AND shop_id = ?`
+      todayParams.push(params.shopId)
     }
     const todayRow = db.queryOne<{ today_total: number; today_count: number }>(todayQuery, todayParams)
 
     const monthPrefix = dayjs().format('YYYY-MM')
     let monthQuery = `SELECT COALESCE(sum(amount), 0) as month_total FROM expenses WHERE substr(expense_date, 1, 7) = ?`
     const monthParams: any[] = [monthPrefix]
-    if (params?.shopId && params.shopId !== 'all') {
-      monthQuery += ` AND (shop_id = ? OR (shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))`
-      monthParams.push(params.shopId, params.shopId)
+    if (params?.shopId) {
+      monthQuery += ` AND shop_id = ?`
+      monthParams.push(params.shopId)
     }
     const monthRow = db.queryOne<{ month_total: number }>(monthQuery, monthParams)
 

@@ -8,8 +8,8 @@ namespace CakeShop.Infrastructure.Repositories;
 
 public class ExpenseRepository : IExpenseRepository
 {
-    private readonly SqliteConnectionFactory _factory;
-    public ExpenseRepository(SqliteConnectionFactory factory) => _factory = factory;
+    private readonly ISqliteConnectionFactory _factory;
+    public ExpenseRepository(ISqliteConnectionFactory factory) => _factory = factory;
 
     public async Task AddAsync(Expense expense)
     {
@@ -108,9 +108,9 @@ public class ExpenseRepository : IExpenseRepository
         ShopId = r.IsDBNull(r.GetOrdinal("shop_id")) ? "b0000000-0000-0000-0000-000000000001" : r.GetString(r.GetOrdinal("shop_id")),
         Category = r.IsDBNull(r.GetOrdinal("category")) ? null : r.GetString(r.GetOrdinal("category")),
         Description = r.GetString(r.GetOrdinal("description")),
-        Amount = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("amount"))),
+        Amount = r.GetDecimal(r.GetOrdinal("amount")),
         ExpenseDate = DateOnly.Parse(r.GetString(r.GetOrdinal("expense_date"))),
         LinkedProductId = r.IsDBNull(r.GetOrdinal("linked_product_id")) ? null : r.GetString(r.GetOrdinal("linked_product_id")),
-        CreatedAt = DateTime.Parse(r.GetString(r.GetOrdinal("created_at")))
+        CreatedAt = CakeShop.Application.Services.BusinessTime.ParseUtc(r.GetString(r.GetOrdinal("created_at")))
     };
 }

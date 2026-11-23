@@ -5,7 +5,7 @@ using CakeShop.Domain.Entities;
 
 namespace CakeShop.Application.Services;
 
-public class ExpenseService
+public class ExpenseService : IExpenseService
 {
     private readonly IExpenseRepository _expenses;
 
@@ -16,6 +16,8 @@ public class ExpenseService
 
     public async Task<ExpenseDto> CreateAsync(CreateExpenseRequest request)
     {
+        SaleValidator.Money(request.Amount, "Expense amount");
+        if (request.Amount == 0 || string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > 2000) throw new DomainException("A positive expense and description are required.");
         var expense = new Expense
         {
             ShopId = string.IsNullOrWhiteSpace(request.ShopId) ? "b0000000-0000-0000-0000-000000000001" : request.ShopId,
@@ -54,9 +56,11 @@ public class ExpenseService
 
     public async Task<ExpenseDto> UpdateAsync(string id, UpdateExpenseRequest request)
     {
+        SaleValidator.Money(request.Amount, "Expense amount");
+        if (request.Amount == 0 || string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > 2000) throw new DomainException("A positive expense and description are required.");
         var all = await _expenses.GetAllAsync(request.ShopId);
         var existing = all.FirstOrDefault(e => e.Id == id)
-            ?? throw new KeyNotFoundException($"Expense {id} not found");
+            ?? throw new NotFoundException($"Expense {id} not found");
 
         if (!string.IsNullOrWhiteSpace(request.ShopId))
         {

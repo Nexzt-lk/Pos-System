@@ -1,3 +1,4 @@
+using CakeShop.Application.Interfaces;
 
 using CakeShop.Application.DTOs;
 using CakeShop.Application.Services;
@@ -9,8 +10,8 @@ namespace CakeShop.API.Controllers;
 [Route("api/[controller]")]
 public class ExpensesController : ControllerBase
 {
-    private readonly ExpenseService _service;
-    public ExpensesController(ExpenseService service) => _service = service;
+    private readonly IExpenseService _service;
+    public ExpensesController(IExpenseService service) => _service = service;
 
     [HttpGet]
     public async Task<IActionResult> GetAll(

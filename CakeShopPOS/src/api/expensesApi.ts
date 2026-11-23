@@ -1,3 +1,6 @@
+import { routeBackend } from './backendRouter'
+import { validateReportDates } from '../../shared/reportDates'
+import type { ExpenseVoucherPrintData } from '../../shared/printing'
 import { apiClient } from './apiClient'
 
 export interface ExpenseDto {
@@ -61,158 +64,59 @@ export interface ExpenseSummaryDto {
   categoryBreakdown: Array<{ category: string; total: number; count: number }>
 }
 
-function normalizeExpense(raw: any): ExpenseDto {
+
+interface ExpenseRecord extends Partial<ExpenseDto> {
+  expense_date?: string; shop_id?: string; supplier_id?: string | null; supplier_name?: string | null;
+  invoice_no?: string | null; payment_method?: string; linked_product_id?: string | null;
+  linked_stock_movement_id?: string | null; added_by?: string; created_at?: string;
+  local_id?: string; sync_status?: string
+}
+export function normalizeExpense(value: unknown): ExpenseDto {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid expense response')
+  const raw = value as ExpenseRecord
+  const date = raw.expenseDate ?? raw.expense_date
+  if (typeof raw.id !== 'string' || !raw.id || typeof raw.description !== 'string' ||
+      raw.amount == null || !Number.isFinite(Number(raw.amount)) || Number(raw.amount) < 0 ||
+      typeof date !== 'string') throw new Error('Invalid expense response')
+  validateReportDates({dateStr:date})
   return {
-    id: raw.id || raw.local_id || String(Math.random()),
-    shopId: raw.shopId || raw.shop_id,
-    shop_id: raw.shop_id || raw.shopId,
-    category: raw.category || 'Other',
-    description: raw.description || '',
-    amount: Number(raw.amount) || 0,
-    expenseDate: (raw.expenseDate || raw.expense_date || new Date().toISOString()).slice(0, 10),
-    supplierId: raw.supplierId || raw.supplier_id || null,
-    supplierName: raw.supplierName || raw.supplier_name || null,
-    invoiceNo: raw.invoiceNo || raw.invoice_no || null,
-    paymentMethod: raw.paymentMethod || raw.payment_method || 'CASH',
-    linkedProductId: raw.linkedProductId || raw.linked_product_id || null,
-    linkedStockMovementId: raw.linkedStockMovementId || raw.linked_stock_movement_id || null,
-    addedBy: raw.addedBy || raw.added_by || 'Cashier',
-    createdAt: raw.createdAt || raw.created_at,
-    localId: raw.localId || raw.local_id,
-    syncStatus: raw.syncStatus || raw.sync_status
+    id:raw.id, shopId:raw.shopId ?? raw.shop_id, shop_id:raw.shop_id ?? raw.shopId,
+    category:raw.category ?? 'Other',description:raw.description,amount:Number(raw.amount),expenseDate:date,
+    supplierId:raw.supplierId ?? raw.supplier_id ?? null,supplierName:raw.supplierName ?? raw.supplier_name ?? null,
+    invoiceNo:raw.invoiceNo ?? raw.invoice_no ?? null,paymentMethod:raw.paymentMethod ?? raw.payment_method ?? 'CASH',
+    linkedProductId:raw.linkedProductId ?? raw.linked_product_id ?? null,
+    linkedStockMovementId:raw.linkedStockMovementId ?? raw.linked_stock_movement_id ?? null,
+    addedBy:raw.addedBy ?? raw.added_by,createdAt:raw.createdAt ?? raw.created_at,
+    localId:raw.localId ?? raw.local_id,syncStatus:raw.syncStatus ?? raw.sync_status
   }
 }
-
+function normalizeExpenses(rows: unknown): ExpenseDto[] {
+  if (!Array.isArray(rows)) throw new Error('Invalid expense list response')
+  return rows.map(normalizeExpense)
+}
+type ExpenseQuery = { from?: string; to?: string; category?: string; search?: string; shopId?: string }
+async function list(params?: ExpenseQuery): Promise<ExpenseDto[]> {
+  const rows = await routeBackend<unknown>(api => api.getExpenses(params), () => apiClient.get<unknown>('/expenses',{params}))
+  return normalizeExpenses(rows)
+}
 export const expensesApi = {
-  getAll: async (params?: { category?: string; search?: string; shopId?: string }): Promise<ExpenseDto[]> => {
-    try {
-      const res = await apiClient.get<any[]>('/expenses', { params })
-      if (Array.isArray(res)) {
-        return res.map(normalizeExpense)
-      }
-    } catch (err) {
-      console.warn('[ExpensesApi] REST API offline/failed, falling back to local SQLite:', err)
-    }
-
-    const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-    if (api?.getExpenses) {
-      const rows = await api.getExpenses(params)
-      return (rows || []).map(normalizeExpense)
-    }
-
-    return []
-  },
-
-  getByDateRange: async (from: string, to: string, category?: string, search?: string, shopId?: string): Promise<ExpenseDto[]> => {
-    try {
-      const res = await apiClient.get<any[]>('/expenses', { params: { from, to, category, search, shopId } })
-      if (Array.isArray(res)) {
-        return res.map(normalizeExpense)
-      }
-    } catch (err) {
-      console.warn('[ExpensesApi] REST API getByDateRange failed, using local SQLite:', err)
-    }
-
-    const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-    if (api?.getExpenses) {
-      const rows = await api.getExpenses({ from, to, category, search, shopId })
-      return (rows || []).map(normalizeExpense)
-    }
-
-    return []
-  },
-
+  getAll: (params?: ExpenseQuery) => list(params),
+  getByDateRange: (from: string,to: string,category?: string,search?: string,shopId?: string) => list({from,to,category,search,shopId}),
   getById: async (id: string): Promise<ExpenseDto | null> => {
-    try {
-      const res = await apiClient.get<any>(`/expenses/${id}`)
-      if (res) return normalizeExpense(res)
-    } catch (_) {}
-
-    const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-    if (api?.getExpenseById) {
-      const row = await api.getExpenseById(id)
-      return row ? normalizeExpense(row) : null
-    }
-
-    return null
+    const row = await routeBackend<unknown>(api => api.getExpenseById(id), async () => (await list()).find(item => item.id === id) ?? null)
+    return row == null ? null : normalizeExpense(row)
   },
-
-  create: async (data: CreateExpenseRequest): Promise<ExpenseDto> => {
-    try {
-      const res = await apiClient.post<any>('/expenses', data)
-      if (res) return normalizeExpense(res)
-    } catch (err) {
-      console.warn('[ExpensesApi] REST API create failed, writing to local SQLite:', err)
-    }
-
-    const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-    if (api?.createExpense) {
-      const created = await api.createExpense(data)
-      return normalizeExpense(created)
-    }
-
-    throw new Error('Local database and server are unreachable')
-  },
-
-  update: async (id: string, data: UpdateExpenseRequest): Promise<ExpenseDto> => {
-    try {
-      const res = await apiClient.put<any>(`/expenses/${id}`, data)
-      if (res) return normalizeExpense(res)
-    } catch (err) {
-      console.warn('[ExpensesApi] REST API update failed, writing to local SQLite:', err)
-    }
-
-    const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-    if (api?.updateExpense) {
-      const updated = await api.updateExpense(id, data)
-      return normalizeExpense(updated)
-    }
-
-    throw new Error('Local database and server are unreachable')
-  },
-
+  create: async (data: CreateExpenseRequest): Promise<ExpenseDto> => normalizeExpense(await routeBackend<unknown>(
+    api => api.createExpense(data), () => apiClient.post<unknown>('/expenses',data))),
+  update: async (id: string,data: UpdateExpenseRequest): Promise<ExpenseDto> => normalizeExpense(await routeBackend<unknown>(
+    api => api.updateExpense(id,data), () => apiClient.put<unknown>('/expenses/'+encodeURIComponent(id),data))),
   delete: async (id: string): Promise<void> => {
-    try {
-      await apiClient.delete<void>(`/expenses/${id}`)
-      return
-    } catch (err) {
-      console.warn('[ExpensesApi] REST API delete failed, writing to local SQLite:', err)
-    }
-
-    const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-    if (api?.deleteExpense) {
-      await api.deleteExpense(id)
-      return
-    }
-
-    throw new Error('Local database and server are unreachable')
+    await routeBackend<void>(async api => {await api.deleteExpense(id)}, () => apiClient.delete<void>('/expenses/'+encodeURIComponent(id)))
   },
-
-  getSummary: async (params?: { from?: string; to?: string }): Promise<ExpenseSummaryDto> => {
-    const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-    if (api?.getExpenseSummary) {
-      return await api.getExpenseSummary(params)
-    }
-
-    return {
-      totalAmount: 0,
-      count: 0,
-      avgAmount: 0,
-      maxAmount: 0,
-      todayTotal: 0,
-      todayCount: 0,
-      monthTotal: 0,
-      categoryBreakdown: []
-    }
-  },
-
-  printVoucher: async (voucherData: any, printerName?: string): Promise<{ success: boolean; message?: string; printerUsed?: string }> => {
-    const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
-    if (api?.printExpenseVoucher) {
-      return await api.printExpenseVoucher(voucherData, printerName)
-    }
-    return { success: false, message: 'Printer service not available in current environment' }
-  }
+  getSummary: (params?: {from?:string;to?:string}): Promise<ExpenseSummaryDto> => routeBackend(
+    api => api.getExpenseSummary(params), () => Promise.reject(new Error('Expense summary is available in the desktop POS'))),
+  printVoucher: (data: ExpenseVoucherPrintData,printerName?: string) => routeBackend<{success:boolean;message?:string;printerUsed?:string}>(
+    api => api.printExpenseVoucher(data,printerName),
+    async () => ({success:false,message:'Printer service not available in current environment'}))
 }
-
 export default expensesApi
