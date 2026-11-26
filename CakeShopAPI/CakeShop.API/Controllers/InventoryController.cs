@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using CakeShop.Application.Interfaces;
 using CakeShop.Application.DTOs;
 using CakeShop.Application.Services;
@@ -11,7 +12,21 @@ public class InventoryController : ControllerBase
 {
     private readonly IInventoryService _service;
     private readonly IInventoryOperations _operations;
-    public InventoryController(IInventoryService service, IInventoryOperations operations) { _service = service; _operations = operations; }
+    private readonly IStockQueryService _queries;
+    public InventoryController(IInventoryService service, IInventoryOperations operations, IStockQueryService queries) { _service = service; _operations = operations; _queries = queries; }
+
+    // Any signed-in role (cashiers see low-stock alerts); the shop always comes from the session.
+    [HttpGet("low-stock")]
+    public async Task<IActionResult> GetLowStock() =>
+        Ok(await _queries.GetLowStockAsync(User.FindFirstValue("shop")!));
+
+    // Manager and owner.
+    [HttpGet("purchases")]
+    public async Task<IActionResult> GetPurchases([FromQuery] StockPurchaseFilter filter)
+    {
+        filter.ShopId = User.FindFirstValue("shop")!;
+        return Ok(await _queries.GetPurchasesAsync(filter));
+    }
 
     [HttpPost("operation")]
     public async Task<ActionResult<InventoryOperationResult>> SaveOperation([FromBody] InventoryOperationRequest request) =>
