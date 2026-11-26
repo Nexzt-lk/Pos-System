@@ -1,0 +1,418 @@
+{
+ "period": "weekly",
+ "startDate": "2026-11-06",
+ "endDate": "2026-11-12",
+ "summary": {
+  "total_orders": 3,
+  "total_revenue": 661.05,
+  "total_subtotal": 675.55,
+  "total_discount": 30,
+  "total_tax": 15.5,
+  "avg_order_value": 220.35,
+  "net_revenue": 645.55,
+  "total_cost": 210,
+  "estimated_profit": 435.54999999999995,
+  "profit_margin_pct": 65.9,
+  "total_items_sold": 9,
+  "revenue_growth_pct": 100,
+  "orders_growth_pct": 100,
+  "prev_revenue": 0,
+  "prev_orders": 0
+ },
+ "timeline": [
+  {
+   "label": "Fri (06)",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "date": "2026-11-06"
+  },
+  {
+   "label": "Sat (07)",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "date": "2026-11-07"
+  },
+  {
+   "label": "Sun (08)",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "date": "2026-11-08"
+  },
+  {
+   "label": "Mon (09)",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "date": "2026-11-09"
+  },
+  {
+   "label": "Tue (10)",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "date": "2026-11-10"
+  },
+  {
+   "label": "Wed (11)",
+   "orders": 2,
+   "revenue": 535.5,
+   "discount": 30,
+   "avgTicket": 267.75,
+   "date": "2026-11-11"
+  },
+  {
+   "label": "Thu (12)",
+   "orders": 1,
+   "revenue": 125.55,
+   "discount": 0,
+   "avgTicket": 125.55,
+   "date": "2026-11-12"
+  }
+ ],
+ "paymentBreakdown": [
+  {
+   "method": "CARD",
+   "total_amount": 285.5,
+   "count": 1,
+   "percent": 43.2
+  },
+  {
+   "method": "CASH",
+   "total_amount": 250,
+   "count": 1,
+   "percent": 37.8
+  },
+  {
+   "method": "TRANSFER",
+   "total_amount": 125.55,
+   "count": 1,
+   "percent": 19
+  }
+ ],
+ "topProducts": [
+  {
+   "product_name": "Healthy Cake",
+   "total_qty": 5,
+   "total_revenue": 470
+  },
+  {
+   "product_name": "Equal Cake",
+   "total_qty": 3,
+   "total_revenue": 125.55
+  },
+  {
+   "product_name": "Low Cake",
+   "total_qty": 1,
+   "total_revenue": 50
+  }
+ ],
+ "categoryBreakdown": [
+  {
+   "category_name": "Cakes",
+   "color": "#ec4899",
+   "total_qty": 6,
+   "total_revenue": 520
+  },
+  {
+   "category_name": "General",
+   "color": "#16a34a",
+   "total_qty": 3,
+   "total_revenue": 125.55
+  }
+ ],
+ "itemBreakdown": [
+  {
+   "product_id": "c-ok",
+   "product_name": "Healthy Cake",
+   "item_code": "PRD-C-c-ok",
+   "category_name": "Cakes",
+   "avg_unit_price": 100,
+   "avg_cost_price": 30,
+   "total_qty": 5,
+   "total_discount": 30,
+   "total_revenue": 470,
+   "total_cogs": 150,
+   "gross_profit": 320,
+   "margin_pct": 68.1,
+   "revenue_share_pct": 71.1
+  },
+  {
+   "product_id": "c-equal",
+   "product_name": "Equal Cake",
+   "item_code": "PRD-C-c-equal",
+   "category_name": "General",
+   "avg_unit_price": 41.85,
+   "avg_cost_price": 10,
+   "total_qty": 3,
+   "total_discount": 0,
+   "total_revenue": 125.55,
+   "total_cogs": 30,
+   "gross_profit": 95.55,
+   "margin_pct": 76.1,
+   "revenue_share_pct": 19
+  },
+  {
+   "product_id": "c-low",
+   "product_name": "Low Cake",
+   "item_code": "PRD-C-c-low",
+   "category_name": "Cakes",
+   "avg_unit_price": 50,
+   "avg_cost_price": "30.00",
+   "total_qty": 1,
+   "total_discount": 0,
+   "total_revenue": 50,
+   "total_cogs": 30,
+   "gross_profit": 20,
+   "margin_pct": 40,
+   "revenue_share_pct": 7.6
+  }
+ ],
+ "ownerMetrics": {
+  "grossProfit": 435.54999999999995,
+  "grossProfitMargin": 65.9,
+  "totalExpenses": 40.1,
+  "netProfit": 395.44999999999993,
+  "netProfitMargin": 59.8,
+  "expenseCategories": [
+   {
+    "category": "Utilities",
+    "total_amount": 40.1,
+    "count": 1
+   }
+  ],
+  "cashierPerformance": [
+   {
+    "cashier_name": "Cashier A",
+    "orders_count": 2,
+    "total_revenue": 375.55,
+    "total_discount": 0,
+    "avg_ticket": 187.775
+   },
+   {
+    "cashier_name": "Manager A",
+    "orders_count": 1,
+    "total_revenue": 285.5,
+    "total_discount": 30,
+    "avg_ticket": 285.5
+   }
+  ],
+  "terminalPerformance": [
+   {
+    "terminal_id": "T1",
+    "orders_count": 2,
+    "total_revenue": 375.55
+   },
+   {
+    "terminal_id": "T2",
+    "orders_count": 1,
+    "total_revenue": 285.5
+   }
+  ],
+  "inventoryValuation": {
+   "totalProducts": 5,
+   "totalCostValue": 1710,
+   "totalRetailValue": 5700,
+   "potentialMarginValue": 3990,
+   "lowStockCount": 2,
+   "outOfStockCount": 2
+  },
+  "damageLoss": {
+   "cost": 60,
+   "quantity": 2,
+   "events": 1
+  },
+  "cashDrawer": {
+   "cashSales": 250,
+   "cashExpenses": 40.1,
+   "netCashEstimated": 209.9
+  },
+  "detailedExpenses": [
+   {
+    "id": "e-nov1",
+    "category": "Utilities",
+    "description": "Nov power",
+    "amount": 40.1,
+    "expense_date": "2026-11-11",
+    "added_by": "t-owner-c",
+    "payment_method": "CASH",
+    "notes": "",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   }
+  ],
+  "lowStockList": [
+   {
+    "id": "c-noinv",
+    "product_name": "No Inventory Row",
+    "item_code": "PRD-C-c-noinv",
+    "category_name": "General",
+    "current_stock": 0,
+    "min_quantity": 5,
+    "cost_price": 30,
+    "price": 100,
+    "unit": "pcs",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   },
+   {
+    "id": "c-zero",
+    "product_name": "Sold Out",
+    "item_code": "PRD-C-c-zero",
+    "category_name": "General",
+    "current_stock": 0,
+    "min_quantity": 5,
+    "cost_price": 30,
+    "price": 100,
+    "unit": "pcs",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   },
+   {
+    "id": "c-low",
+    "product_name": "Low Cake",
+    "item_code": "PRD-C-c-low",
+    "category_name": "Cakes",
+    "current_stock": 2,
+    "min_quantity": 5,
+    "cost_price": 30,
+    "price": 100,
+    "unit": "pcs",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   },
+   {
+    "id": "c-equal",
+    "product_name": "Equal Cake",
+    "item_code": "PRD-C-c-equal",
+    "category_name": "General",
+    "current_stock": 5,
+    "min_quantity": 5,
+    "cost_price": 30,
+    "price": 100,
+    "unit": "pcs",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   }
+  ],
+  "damageLossList": [
+   {
+    "id": "m-damage",
+    "product_name": "Healthy Cake",
+    "quantity": 2,
+    "cost_per_unit": 30,
+    "total_cost": 60,
+    "note": "dropped",
+    "created_at": "2026-11-11T08:00:00.000Z",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   }
+  ],
+  "branchBreakdown": [
+   {
+    "shopId": "b0000000-0000-0000-0000-0000000000c3",
+    "shopName": "Report Shop",
+    "branchCode": "B3",
+    "address": "1 Test Road",
+    "phone": "0112223333",
+    "totalOrders": 3,
+    "totalRevenue": 661.05,
+    "avgTicket": 220.35,
+    "costOfGoods": 210,
+    "grossProfit": 435.54999999999995,
+    "grossProfitMargin": 65.9,
+    "totalExpenses": 40.1,
+    "netProfit": 395.44999999999993,
+    "netProfitMargin": 59.8,
+    "cashSales": 250,
+    "cashExpenses": 40.1,
+    "netCashInDrawer": 209.9,
+    "totalProducts": 5,
+    "inventoryCostValue": 1710,
+    "inventoryRetailValue": 5700,
+    "lowStockCount": 2
+   }
+  ]
+ },
+ "peakSlot": {
+  "label": "Wed (11)",
+  "orders": 2,
+  "revenue": 535.5,
+  "discount": 30,
+  "avgTicket": 267.75,
+  "date": "2026-11-11"
+ },
+ "recentOrders": [
+  {
+   "id": "o3",
+   "order_no": "ORD-20261112-0001",
+   "created_at": "2026-11-12T09:45:00.000Z",
+   "subtotal": 125.55,
+   "tax_amount": 0,
+   "total_amount": 125.55,
+   "discount_amount": 0,
+   "status": "completed",
+   "items_count": 3,
+   "payment_method": "TRANSFER",
+   "cashier_name": "Cashier A",
+   "terminal_id": "T1",
+   "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+  },
+  {
+   "id": "o2",
+   "order_no": "ORD-20261111-0002",
+   "created_at": "2026-11-11T05:15:00.000Z",
+   "subtotal": 300,
+   "tax_amount": 15.5,
+   "total_amount": 285.5,
+   "discount_amount": 30,
+   "status": "completed",
+   "items_count": 3,
+   "payment_method": "CARD",
+   "cashier_name": "Manager A",
+   "terminal_id": "T2",
+   "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+  },
+  {
+   "id": "o1",
+   "order_no": "ORD-20261111-0001",
+   "created_at": "2026-11-10T19:00:00.000Z",
+   "subtotal": 250,
+   "tax_amount": 0,
+   "total_amount": 250,
+   "discount_amount": 0,
+   "status": "completed",
+   "items_count": 3,
+   "payment_method": "CASH",
+   "cashier_name": "Cashier A",
+   "terminal_id": "T1",
+   "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+  }
+ ],
+ "branchBreakdown": [
+  {
+   "shopId": "b0000000-0000-0000-0000-0000000000c3",
+   "shopName": "Report Shop",
+   "branchCode": "B3",
+   "address": "1 Test Road",
+   "phone": "0112223333",
+   "totalOrders": 3,
+   "totalRevenue": 661.05,
+   "avgTicket": 220.35,
+   "costOfGoods": 210,
+   "grossProfit": 435.54999999999995,
+   "grossProfitMargin": 65.9,
+   "totalExpenses": 40.1,
+   "netProfit": 395.44999999999993,
+   "netProfitMargin": 59.8,
+   "cashSales": 250,
+   "cashExpenses": 40.1,
+   "netCashInDrawer": 209.9,
+   "totalProducts": 5,
+   "inventoryCostValue": 1710,
+   "inventoryRetailValue": 5700,
+   "lowStockCount": 2
+  }
+ ]
+}

@@ -1,0 +1,296 @@
+{
+ "period": "daily",
+ "startDate": "2026-01-01",
+ "endDate": "2026-01-01",
+ "summary": {
+  "total_orders": 0,
+  "total_revenue": 0,
+  "total_subtotal": 0,
+  "total_discount": 0,
+  "total_tax": 0,
+  "avg_order_value": 0,
+  "net_revenue": 0,
+  "total_cost": 0,
+  "estimated_profit": 0,
+  "profit_margin_pct": 0,
+  "total_items_sold": 0,
+  "revenue_growth_pct": 0,
+  "orders_growth_pct": 0,
+  "prev_revenue": 0,
+  "prev_orders": 0
+ },
+ "timeline": [
+  {
+   "label": "06:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "06:00"
+  },
+  {
+   "label": "07:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "07:00"
+  },
+  {
+   "label": "08:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "08:00"
+  },
+  {
+   "label": "09:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "09:00"
+  },
+  {
+   "label": "10:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "10:00"
+  },
+  {
+   "label": "11:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "11:00"
+  },
+  {
+   "label": "12:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "12:00"
+  },
+  {
+   "label": "13:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "13:00"
+  },
+  {
+   "label": "14:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "14:00"
+  },
+  {
+   "label": "15:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "15:00"
+  },
+  {
+   "label": "16:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "16:00"
+  },
+  {
+   "label": "17:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "17:00"
+  },
+  {
+   "label": "18:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "18:00"
+  },
+  {
+   "label": "19:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "19:00"
+  },
+  {
+   "label": "20:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "20:00"
+  },
+  {
+   "label": "21:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "21:00"
+  },
+  {
+   "label": "22:00",
+   "orders": 0,
+   "revenue": 0,
+   "discount": 0,
+   "avgTicket": 0,
+   "hour": "22:00"
+  }
+ ],
+ "paymentBreakdown": [],
+ "topProducts": [],
+ "categoryBreakdown": [],
+ "itemBreakdown": [],
+ "ownerMetrics": {
+  "grossProfit": 0,
+  "grossProfitMargin": 0,
+  "totalExpenses": 0,
+  "netProfit": 0,
+  "netProfitMargin": 0,
+  "expenseCategories": [],
+  "cashierPerformance": [],
+  "terminalPerformance": [],
+  "inventoryValuation": {
+   "totalProducts": 5,
+   "totalCostValue": 1710,
+   "totalRetailValue": 5700,
+   "potentialMarginValue": 3990,
+   "lowStockCount": 2,
+   "outOfStockCount": 2
+  },
+  "damageLoss": {
+   "cost": 0,
+   "quantity": 0,
+   "events": 0
+  },
+  "cashDrawer": {
+   "cashSales": 0,
+   "cashExpenses": 0,
+   "netCashEstimated": 0
+  },
+  "detailedExpenses": [],
+  "lowStockList": [
+   {
+    "id": "c-noinv",
+    "product_name": "No Inventory Row",
+    "item_code": "PRD-C-c-noinv",
+    "category_name": "General",
+    "current_stock": 0,
+    "min_quantity": 5,
+    "cost_price": 30,
+    "price": 100,
+    "unit": "pcs",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   },
+   {
+    "id": "c-zero",
+    "product_name": "Sold Out",
+    "item_code": "PRD-C-c-zero",
+    "category_name": "General",
+    "current_stock": 0,
+    "min_quantity": 5,
+    "cost_price": 30,
+    "price": 100,
+    "unit": "pcs",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   },
+   {
+    "id": "c-low",
+    "product_name": "Low Cake",
+    "item_code": "PRD-C-c-low",
+    "category_name": "Cakes",
+    "current_stock": 2,
+    "min_quantity": 5,
+    "cost_price": 30,
+    "price": 100,
+    "unit": "pcs",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   },
+   {
+    "id": "c-equal",
+    "product_name": "Equal Cake",
+    "item_code": "PRD-C-c-equal",
+    "category_name": "General",
+    "current_stock": 5,
+    "min_quantity": 5,
+    "cost_price": 30,
+    "price": 100,
+    "unit": "pcs",
+    "shop_id": "b0000000-0000-0000-0000-0000000000c3"
+   }
+  ],
+  "damageLossList": [],
+  "branchBreakdown": [
+   {
+    "shopId": "b0000000-0000-0000-0000-0000000000c3",
+    "shopName": "Report Shop",
+    "branchCode": "B3",
+    "address": "1 Test Road",
+    "phone": "0112223333",
+    "totalOrders": 0,
+    "totalRevenue": 0,
+    "avgTicket": 0,
+    "costOfGoods": 0,
+    "grossProfit": 0,
+    "grossProfitMargin": 0,
+    "totalExpenses": 0,
+    "netProfit": 0,
+    "netProfitMargin": 0,
+    "cashSales": 0,
+    "cashExpenses": 0,
+    "netCashInDrawer": 0,
+    "totalProducts": 5,
+    "inventoryCostValue": 1710,
+    "inventoryRetailValue": 5700,
+    "lowStockCount": 2
+   }
+  ]
+ },
+ "peakSlot": null,
+ "recentOrders": [],
+ "branchBreakdown": [
+  {
+   "shopId": "b0000000-0000-0000-0000-0000000000c3",
+   "shopName": "Report Shop",
+   "branchCode": "B3",
+   "address": "1 Test Road",
+   "phone": "0112223333",
+   "totalOrders": 0,
+   "totalRevenue": 0,
+   "avgTicket": 0,
+   "costOfGoods": 0,
+   "grossProfit": 0,
+   "grossProfitMargin": 0,
+   "totalExpenses": 0,
+   "netProfit": 0,
+   "netProfitMargin": 0,
+   "cashSales": 0,
+   "cashExpenses": 0,
+   "netCashInDrawer": 0,
+   "totalProducts": 5,
+   "inventoryCostValue": 1710,
+   "inventoryRetailValue": 5700,
+   "lowStockCount": 2
+  }
+ ]
+}
