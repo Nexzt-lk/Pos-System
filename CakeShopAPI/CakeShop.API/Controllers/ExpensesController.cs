@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using CakeShop.Application.Interfaces;
 
 using CakeShop.Application.DTOs;
@@ -11,26 +12,40 @@ namespace CakeShop.API.Controllers;
 public class ExpensesController : ControllerBase
 {
     private readonly IExpenseService _service;
-    public ExpensesController(IExpenseService service) => _service = service;
+    private readonly IExpenseQueryService _queries;
+    public ExpensesController(IExpenseService service, IExpenseQueryService queries) { _service = service; _queries = queries; }
+
+    // Manager and owner. The shop always comes from the session; a literal route wins over {id}.
+    [HttpGet("summary")]
+    public async Task<IActionResult> GetSummary([FromQuery] string? from, [FromQuery] string? to) =>
+        Ok(await _queries.GetSummaryAsync(User.FindFirstValue("shop")!, from, to));
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById(string id) =>
+        Ok(await _queries.GetByIdAsync(id, User.FindFirstValue("shop")!));
 
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] string? from,
         [FromQuery] string? to,
+        [FromQuery] string? category,
+        [FromQuery] string? search,
         [FromQuery] string? shopId = null)
     {
-        if (!string.IsNullOrEmpty(from) && !string.IsNullOrEmpty(to)
-            && DateOnly.TryParse(from, out var fromDate)
-            && DateOnly.TryParse(to, out var toDate))
-        {
-            return Ok(await _service.GetByDateRangeAsync(fromDate, toDate, shopId));
-        }
-        return Ok(await _service.GetAllAsync(shopId));
+        // The shop always comes from the session (the filter has already refused a different shopId).
+        static DateOnly? Date(string? value) =>
+            string.IsNullOrWhiteSpace(value) ? null
+            : DateOnly.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+                ? d : throw new CakeShop.Application.Services.DomainException("Dates must use the yyyy-MM-dd format.");
+        return Ok(await _service.ListAsync(User.FindFirstValue("shop")!, Date(from), Date(to), category, search));
     }
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateExpenseRequest request)
-        => Ok(await _service.CreateAsync(request));
+    {
+        request.AddedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Ok(await _service.CreateAsync(request));
+    }
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, [FromBody] UpdateExpenseRequest request)

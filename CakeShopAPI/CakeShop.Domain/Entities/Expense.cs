@@ -11,6 +11,10 @@ public class Expense
     public DateOnly ExpenseDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
     public string? LinkedProductId { get; set; }               // set when this IS a restock cost
     public string? LinkedStockMovementId { get; set; }
+    public string? SupplierId { get; set; }
+    public string? SupplierName { get; set; }
+    public string? InvoiceNo { get; set; }
+    public string PaymentMethod { get; set; } = "CASH";       // CASH, CARD or TRANSFER
     public string? AddedBy { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

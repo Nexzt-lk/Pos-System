@@ -8,6 +8,12 @@ public class CreateExpenseRequest
     public decimal Amount { get; set; }
     public DateOnly ExpenseDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
     public string? LinkedProductId { get; set; }  // set when this expense is a restock cost
+    public string? LinkedStockMovementId { get; set; }
+    public string? SupplierId { get; set; }
+    public string? SupplierName { get; set; }
+    public string? InvoiceNo { get; set; }
+    public string? PaymentMethod { get; set; }    // CASH (default), CARD or TRANSFER
+    public string? AddedBy { get; set; }          // set from the signed-in user, never from the client
 }
 
 public class UpdateExpenseRequest
@@ -17,6 +23,10 @@ public class UpdateExpenseRequest
     public string Description { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public DateOnly ExpenseDate { get; set; }
+    public string? SupplierId { get; set; }
+    public string? SupplierName { get; set; }
+    public string? InvoiceNo { get; set; }
+    public string? PaymentMethod { get; set; }
 }
 
 public class ExpenseDto
@@ -28,6 +38,15 @@ public class ExpenseDto
     public decimal Amount { get; set; }
     public DateOnly ExpenseDate { get; set; }
     public string? LinkedProductId { get; set; }
+    public string? LinkedStockMovementId { get; set; }
+    public string? SupplierId { get; set; }
+    public string? SupplierName { get; set; }
+    public string? InvoiceNo { get; set; }
+    public string PaymentMethod { get; set; } = "CASH";
+    public string? AddedBy { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string LocalId { get; set; } = string.Empty;
+    public string SyncStatus { get; set; } = "pending";
 }
 
 // Report period selector used by the reports endpoints
