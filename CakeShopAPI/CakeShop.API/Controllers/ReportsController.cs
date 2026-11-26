@@ -12,7 +12,17 @@ namespace CakeShop.API.Controllers;
 public class ReportsController : ControllerBase
 {
     private readonly IReportService _service;
-    public ReportsController(IReportService service) => _service = service;
+    private readonly IAnalyticsService _analytics;
+    public ReportsController(IReportService service, IAnalyticsService analytics) { _service = service; _analytics = analytics; }
+
+    // GET /api/reports/analytics?period=daily|weekly|monthly|custom&date=2026-08-18&startDate=&endDate=
+    // Full owner report with the same shape as the desktop analytics. Manager and owner; the shop
+    // always comes from the signed-in session.
+    [HttpGet("analytics")]
+    public async Task<IActionResult> GetAnalytics(
+        [FromQuery] string? period, [FromQuery] string? date,
+        [FromQuery] string? startDate, [FromQuery] string? endDate) =>
+        Ok(await _analytics.GetReportAsync(User.FindFirstValue("shop")!, period, date, startDate, endDate));
 
     // GET /api/reports/sales?period=daily|weekly|monthly&date=2026-08-18
     [HttpGet("sales")]
