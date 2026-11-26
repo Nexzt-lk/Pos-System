@@ -114,19 +114,6 @@ test('catalog rejects barcode takeover and rolls back a failed outbox write',asy
  }finally{if(previous)require.cache[modulePath]=previous;else delete require.cache[modulePath];f.db.db.close()}
 });
 
-test('backend router chooses one authority and propagates write failures without fallback',async()=>{
- const {createBackendRouter}=require('../src/api/backendRouter.ts');
- let desktopCalls=0,webCalls=0;const bridge={};
- const desktop=createBackendRouter(()=>bridge);
- assert.equal(await desktop(async actual=>{assert.equal(actual,bridge);desktopCalls++;return 'desktop'},async()=>{webCalls++;return 'web'}),'desktop');
- await assert.rejects(desktop(async()=>{desktopCalls++;throw new Error('write rejected')},async()=>{webCalls++;return 'web'}),/write rejected/);
- assert.equal(desktopCalls,2);assert.equal(webCalls,0);
- const browser=createBackendRouter(()=>undefined);
- assert.equal(await browser(async()=>{desktopCalls++;return 'desktop'},async()=>{webCalls++;return 'web'}),'web');
- await assert.rejects(browser(async()=>{desktopCalls++;return 'desktop'},async()=>{webCalls++;throw new Error('unauthorized')}),/unauthorized/);
- assert.equal(desktopCalls,2);assert.equal(webCalls,2);
-});
-
 
 test('cart updates preserve old snapshots and clamp discounts consistently',()=>{
  const {useCartStore:store}=require('../src/store/cartStore.ts');

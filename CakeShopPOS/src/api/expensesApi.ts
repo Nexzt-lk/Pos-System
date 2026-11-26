@@ -1,4 +1,3 @@
-import { routeBackend } from './backendRouter'
 import { validateReportDates } from '../../shared/reportDates'
 import type { ExpenseVoucherPrintData } from '../../shared/printing'
 import { apiClient } from './apiClient'
@@ -96,27 +95,21 @@ function normalizeExpenses(rows: unknown): ExpenseDto[] {
 }
 type ExpenseQuery = { from?: string; to?: string; category?: string; search?: string; shopId?: string }
 async function list(params?: ExpenseQuery): Promise<ExpenseDto[]> {
-  const rows = await routeBackend<unknown>(api => api.getExpenses(params), () => apiClient.get<unknown>('/expenses',{params}))
-  return normalizeExpenses(rows)
+  return normalizeExpenses(await apiClient.get<unknown>('/expenses',{params}))
 }
 export const expensesApi = {
   getAll: (params?: ExpenseQuery) => list(params),
   getByDateRange: (from: string,to: string,category?: string,search?: string,shopId?: string) => list({from,to,category,search,shopId}),
   getById: async (id: string): Promise<ExpenseDto | null> => {
-    const row = await routeBackend<unknown>(api => api.getExpenseById(id), async () => (await list()).find(item => item.id === id) ?? null)
-    return row == null ? null : normalizeExpense(row)
+    try { return normalizeExpense(await apiClient.get<unknown>('/expenses/'+encodeURIComponent(id))) }
+    catch (error) { if ((error as {response?:{status?:number}})?.response?.status === 404) return null; throw error }
   },
-  create: async (data: CreateExpenseRequest): Promise<ExpenseDto> => normalizeExpense(await routeBackend<unknown>(
-    api => api.createExpense(data), () => apiClient.post<unknown>('/expenses',data))),
-  update: async (id: string,data: UpdateExpenseRequest): Promise<ExpenseDto> => normalizeExpense(await routeBackend<unknown>(
-    api => api.updateExpense(id,data), () => apiClient.put<unknown>('/expenses/'+encodeURIComponent(id),data))),
-  delete: async (id: string): Promise<void> => {
-    await routeBackend<void>(async api => {await api.deleteExpense(id)}, () => apiClient.delete<void>('/expenses/'+encodeURIComponent(id)))
-  },
-  getSummary: (params?: {from?:string;to?:string}): Promise<ExpenseSummaryDto> => routeBackend(
-    api => api.getExpenseSummary(params), () => Promise.reject(new Error('Expense summary is available in the desktop POS'))),
-  printVoucher: (data: ExpenseVoucherPrintData,printerName?: string) => routeBackend<{success:boolean;message?:string;printerUsed?:string}>(
-    api => api.printExpenseVoucher(data,printerName),
-    async () => ({success:false,message:'Printer service not available in current environment'}))
+  create: async (data: CreateExpenseRequest): Promise<ExpenseDto> => normalizeExpense(await apiClient.post<unknown>('/expenses',data)),
+  update: async (id: string,data: UpdateExpenseRequest): Promise<ExpenseDto> => normalizeExpense(await apiClient.put<unknown>('/expenses/'+encodeURIComponent(id),data)),
+  delete: async (id: string): Promise<void> => { await apiClient.delete<void>('/expenses/'+encodeURIComponent(id)) },
+  getSummary: (params?: {from?:string;to?:string}): Promise<ExpenseSummaryDto> => apiClient.get<ExpenseSummaryDto>('/expenses/summary',{params}),
+  // Printing uses the local printer, so it stays in the desktop shell and needs no database.
+  printVoucher: async (data: ExpenseVoucherPrintData,printerName?: string): Promise<{success:boolean;message?:string;printerUsed?:string}> =>
+    window.electronAPI ? window.electronAPI.printExpenseVoucher(data,printerName) : {success:false,message:'Printer service not available in current environment'}
 }
 export default expensesApi

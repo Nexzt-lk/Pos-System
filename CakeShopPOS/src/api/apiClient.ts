@@ -3,8 +3,8 @@ import axios, { AxiosRequestConfig, AxiosResponse } from 'axios'
 let apiStatus: 'online' | 'offline' | 'unknown' = 'unknown'
 let nextCheckTime = 0
 
-// Get API base URL from environment variable or default to local CakeShop API server
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:5292/api'
+// Same-origin by default: the POS service serves the screens (packaged app) or the dev server proxies /api to it.
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api'
 
 export const axiosInstance = axios.create({
   baseURL: API_BASE_URL,

@@ -80,9 +80,7 @@ export const LoginPage: React.FC = () => {
 
     setIsLoading(true)
     try {
-      const result = window.electronAPI
-        ? await window.electronAPI.loginEmail({ email: cleanEmail, password: cleanPassword })
-        : await authApi.login({ username: cleanEmail, password: cleanPassword })
+      const result = await authApi.login({ username: cleanEmail, password: cleanPassword })
       completeLogin(result)
     } catch (err: any) {
       setError(err.message || 'System authentication error')

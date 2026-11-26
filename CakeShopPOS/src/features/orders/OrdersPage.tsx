@@ -54,41 +54,24 @@ export const OrdersPage: React.FC = () => {
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState<boolean>(false)
 
   // Fetch orders for the chosen date
-  const loadOrdersForDate = async (targetDate: Dayjs, branchId: string = selectedBranchId) => {
+  const loadOrdersForDate = async (targetDate: Dayjs, _branchId: string = selectedBranchId) => {
     setLoading(true)
     try {
       const fromStr = targetDate.startOf('day').toISOString()
       const toStr = targetDate.endOf('day').toISOString()
       const dateKey = targetDate.format('YYYY-MM-DD')
 
-      // Fetch from local SQLite DB first if running in Electron, or fallback to API
-      let fetchedOrders: OrderDto[] = []
-      if (window.electronAPI) {
-        try {
-          const res = await window.electronAPI.getOrders({
-            shopId: branchId !== 'all' ? branchId : undefined,
-            dateStr: dateKey,
-            limit: 500
-          })
-          if (Array.isArray(res) && res.length > 0) {
-            fetchedOrders = res
-          }
-        } catch (e) {
-          console.warn('Failed to load orders from local db, falling back to API:', e)
-        }
-      }
-
-      if (fetchedOrders.length === 0) {
-        try {
-          fetchedOrders = await ordersApi.getByDateRange(fromStr, toStr)
-        } catch {
-          // Fallback: fetch latest orders and filter client-side
-          const all = await ordersApi.getAll(500)
-          fetchedOrders = all.filter((o) => {
-            if (!o.createdAt) return false
-            return dayjs(o.createdAt).format('YYYY-MM-DD') === dateKey
-          })
-        }
+      // The API owns the database; ask it for the orders of the chosen business day.
+      let fetchedOrders: OrderDto[]
+      try {
+        fetchedOrders = await ordersApi.getByDateRange(fromStr, toStr)
+      } catch {
+        // Fallback: fetch latest orders and filter client-side
+        const all = await ordersApi.getAll(500)
+        fetchedOrders = all.filter((o) => {
+          if (!o.createdAt) return false
+          return dayjs(o.createdAt).format('YYYY-MM-DD') === dateKey
+        })
       }
 
       // Sort descending (latest first)

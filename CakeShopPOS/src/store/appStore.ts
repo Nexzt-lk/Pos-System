@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { User, Shop } from '../types/shop'
 import { useStockAlertStore } from './stockAlertStore'
+import { apiClient } from '../api/apiClient'
 
 interface AppState {
   currentTenantId: string
@@ -37,7 +38,7 @@ export const useAppStore = create<AppState>((set) => ({
   currentShop: DEFAULT_SHOP,
   currentTerminalId: localStorage.getItem('pos_terminal_id') || 'T1',
   currentUser: null,
-  apiUrl: 'http://127.0.0.1:5292',
+  apiUrl: '',
   isOnline: navigator.onLine,
   isApiHealthy: true,
 
@@ -51,8 +52,7 @@ export const useAppStore = create<AppState>((set) => ({
   setIsOnline: (isOnline) => set({ isOnline }),
   setIsApiHealthy: (isApiHealthy) => set({ isApiHealthy }),
   logout: () => {
-    if(window.electronAPI) void window.electronAPI.logout()
-    else void fetch('http://127.0.0.1:5292/api/auth/logout', {method:'POST',credentials:'include'})
+    void apiClient.post('/auth/logout').catch(() => {})
     useStockAlertStore.getState().resetSession()
     set({ currentUser: null })
   }

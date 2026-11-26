@@ -10,6 +10,7 @@ import { ExpensesPage } from './features/expenses/ExpensesPage'
 import { UserManagementPage } from './features/users/UserManagementPage'
 import { OrdersPage } from './features/orders/OrdersPage'
 import { SettingsPage } from './features/settings/SettingsPage'
+import { cashSessionsApi } from './api/cashSessionsApi'
 import { OpeningFloatModal } from './components/OpeningFloatModal'
 import { useAppStore } from './store/appStore'
 
@@ -22,13 +23,6 @@ export const App: React.FC = () => {
   const [floatRequired, setFloatRequired] = useState(false)
   const [floatChecked, setFloatChecked] = useState(false)
 
-  // Initial startup sync on mount (only once on app launch)
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.electronAPI?.triggerSync) {
-      window.electronAPI.triggerSync().catch(() => {})
-    }
-  }, [])
-
   // Check if today's opening float has been entered (runs on login)
   useEffect(() => {
     if (!currentUser) {
@@ -39,15 +33,8 @@ export const App: React.FC = () => {
 
     const checkFloat = async () => {
       try {
-        const api = window.electronAPI
-        if (!api?.getTodayCashSession) {
-          // Not in Electron (web/dev mode) — skip check
-          setFloatChecked(true)
-          setFloatRequired(false)
-          return
-        }
         const terminalId = currentTerminalId || 'T1'
-        const session = await api.getTodayCashSession(terminalId)
+        const session = await cashSessionsApi.getToday(terminalId)
         setFloatRequired(!session)
         setFloatChecked(true)
       } catch {
@@ -61,17 +48,8 @@ export const App: React.FC = () => {
   }, [currentUser?.id])
 
   const handleFloatConfirm = async (amount: number, notes: string) => {
-    const api = window.electronAPI
     const terminalId = currentTerminalId || 'T1'
-    const shopId = (currentUser as any)?.shop_id || (currentUser as any)?.shopId || 'b0000000-0000-0000-0000-000000000001'
-    await api.createCashSession({
-      openingFloat: amount,
-      shopId,
-      cashierId: currentUser?.id,
-      cashierName: currentUser?.name,
-      terminalId,
-      notes: notes || undefined
-    })
+    await cashSessionsApi.create({openingFloat: amount, terminalId, notes: notes || undefined})
     setFloatRequired(false)
   }
 

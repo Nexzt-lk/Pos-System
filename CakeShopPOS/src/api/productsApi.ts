@@ -1,4 +1,3 @@
-import { routeBackend } from './backendRouter'
 import { apiClient } from './apiClient'
 
 export interface ProductDto {
@@ -73,40 +72,13 @@ export interface UpdateProductRequest {
 }
 
 export const productsApi = {
-  getAll: (includeInactive = false, shopId?: string): Promise<ProductDto[]> => routeBackend(
-    async bridge => (await bridge.getProducts(shopId,includeInactive)).map(mapProduct),
-    async () => (await apiClient.get<ProductDto[]>('/products', {params:{includeInactive,shopId}})).map(mapProduct)
-  ),
-  getByBarcode: (barcode: string, shopId?: string): Promise<ProductDto> => routeBackend(
-    async bridge => {
-      const product = await bridge.getProductByBarcode({shopId,barcode})
-      if (!product) throw new Error('Product not found')
-      return mapProduct(product)
-    },
-    async () => mapProduct(await apiClient.get<ProductDto>('/products/by-barcode/'+encodeURIComponent(barcode), {params:{shopId}}))
-  ),
-  create: (data: CreateProductRequest): Promise<ProductDto> => routeBackend(
-    async bridge => mapProduct(await bridge.createProduct({
-      operationId:data.operationId,shopId:data.shopId ?? data.shop_id,categoryId:data.categoryId ?? data.category_id,
-      name:data.name,description:data.description,price:data.price,costPrice:data.costPrice ?? data.cost_price,
-      barcode:data.barcode,unit:data.unit,trackInventory:data.trackInventory,
-      imagePath:data.imagePath ?? data.image_path,initialStock:data.initialStock ?? 0,minStockAlert:data.minStockAlert
-    })),
-    async () => mapProduct(await apiClient.post<ProductDto>('/products',data))
-  ),
-  update: (id: string, data: UpdateProductRequest): Promise<void> => routeBackend(
-    async bridge => { await bridge.upsertProduct({
-      id,shop_id:data.shopId ?? data.shop_id,category_id:data.categoryId,
-      name:data.name,description:data.description,price:data.price,cost_price:data.costPrice,
-      barcode:data.barcode,unit:data.unit,track_inventory:data.trackInventory,is_active:data.isActive,
-      image_path:data.imagePath ?? data.image_path
-    }) },
-    () => apiClient.put<void>('/products/'+encodeURIComponent(id),data)
-  ),
-  delete: (id: string): Promise<void> => routeBackend(
-    async bridge => { await bridge.upsertProduct({id,is_active:0}) },
-    () => apiClient.delete<void>('/products/'+encodeURIComponent(id))
-  )
+  getAll: async (includeInactive = false, shopId?: string): Promise<ProductDto[]> =>
+    (await apiClient.get<ProductDto[]>('/products', {params:{includeInactive,shopId}})).map(mapProduct),
+  getByBarcode: async (barcode: string, shopId?: string): Promise<ProductDto> =>
+    mapProduct(await apiClient.get<ProductDto>('/products/by-barcode/'+encodeURIComponent(barcode), {params:{shopId}})),
+  create: async (data: CreateProductRequest): Promise<ProductDto> => mapProduct(await apiClient.post<ProductDto>('/products',data)),
+  update: (id: string, data: UpdateProductRequest): Promise<void> => apiClient.put<void>('/products/'+encodeURIComponent(id),data),
+  delete: (id: string): Promise<void> => apiClient.delete<void>('/products/'+encodeURIComponent(id))
 }
 export default productsApi
 

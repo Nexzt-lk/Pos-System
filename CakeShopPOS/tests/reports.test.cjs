@@ -42,17 +42,19 @@ const httpPath=path.resolve(__dirname,'../src/api/apiClient.ts');
 let response,request,fail=false;
 require.cache[httpPath]={id:httpPath,filename:httpPath,loaded:true,exports:{apiClient:{get:async(url,options)=>{request={url,options};if(fail)throw Error('API failed');return response;}}}};
 const {loadAnalyticsReport}=require('../src/features/reports/analyticsApi.ts');
-test('browser custom reports preserve business dates, all-item totals and tax-exclusive profit',async()=>{
+test('report screens read the owner report from the API unchanged and send only the period and dates',async()=>{
  global.window={};
- response={startDate:'2026-11-01',endDate:'2026-11-21',fromDate:'2026-10-31T18:30:00Z',toDate:'2026-11-21T18:30:00Z',totalSales:110,totalTax:10,totalDiscount:5,totalSubtotal:105,totalItemsSold:30,costOfGoodsSold:40,orderCount:2,previousSales:50,previousOrderCount:1,topProducts:[{productName:'Top',quantitySold:10,revenue:60}],timeline:[],dailyBreakdown:[],itemBreakdown:[{productId:'p',productName:'Top',itemCode:'CAKE-0001',categoryName:'Cake',averageUnitPrice:6,averageCostPrice:4,quantity:10,discount:0,revenue:60,cost:40}]};
+ const report={period:'custom',startDate:'2026-11-01',endDate:'2026-11-21',summary:{total_orders:2,total_revenue:110,total_items_sold:30,estimated_profit:60,profit_margin_pct:60,revenue_growth_pct:120},itemBreakdown:[{product_name:'Top',gross_profit:20}],timeline:[],paymentBreakdown:[],ownerMetrics:{}};
+ response=report;
  try {
   const result=await loadAnalyticsReport({shopId:'shop',period:'custom',selectedDate:'2026-11-21',customStartDate:'2026-11-01',customEndDate:'2026-11-21'});
   assert.deepEqual(request.options.params,{period:'custom',date:'2026-11-21',startDate:'2026-11-01',endDate:'2026-11-21'});
-  assert.equal(result.endDate,'2026-11-21');assert.equal(result.summary.total_items_sold,30);
-  assert.equal(result.summary.total_subtotal,105);assert.equal(result.summary.estimated_profit,60);assert.equal(result.summary.profit_margin_pct,60);
-  assert.equal(result.summary.revenue_growth_pct,120);assert.equal(result.itemBreakdown[0].gross_profit,20);
+  assert.deepEqual(result,report);
+  await loadAnalyticsReport({shopId:'shop',period:'daily',selectedDate:'2026-11-21',customStartDate:'2026-11-01',customEndDate:'2026-11-21'});
+  assert.deepEqual(request.options.params,{period:'daily',date:'2026-11-21',startDate:undefined,endDate:undefined});
   fail=true;
   await assert.rejects(()=>loadAnalyticsReport({shopId:'shop',period:'daily',selectedDate:'2026-11-21',customStartDate:'',customEndDate:''}),/API failed/);
+  await assert.rejects(()=>loadAnalyticsReport({shopId:'shop',period:'custom',selectedDate:'2026-11-21',customStartDate:'2026-12-01',customEndDate:'2026-11-01'}),/range|dates/i);
  } finally {delete global.window;fail=false;}
 });
 test('IPC rejects malformed request shapes and invalid bounded filters',()=>{

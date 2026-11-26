@@ -1,15 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { CloudBackupStatus } from '../../electron/services/backupCoordinator'
+// Cloud backup is not enabled yet. The POS runs fully offline on its local database; cloud backup and
+// sync will be added later as a separate, optional service that never blocks local work.
+export interface CloudBackupStatus {enabled:boolean;running?:boolean;error?:string|null;pendingCount?:number}
 export function useCloudBackup() {
-  const [status,setStatus]=useState<CloudBackupStatus|null>(null)
-  const [error,setError]=useState<string|null>(null)
-  const refresh=useCallback(async()=>{
-    try {
-      if(!window.electronAPI)return
-      setStatus(await window.electronAPI.getCloudBackupStatus())
-      setError(null)
-    } catch(failure){setError(failure instanceof Error?failure.message:'Backup status unavailable')}
-  },[])
-  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>clearInterval(timer)},[refresh])
-  return {status,error,refresh}
+  return {status:null as CloudBackupStatus|null,error:null as string|null,refresh:async()=>{}}
 }

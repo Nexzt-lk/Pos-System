@@ -36,20 +36,19 @@ test('browser product update and catalog reads reject backend errors instead of 
  await assert.rejects(loadProductCatalog('shop'),/HTTP rejected/);
  assert.equal(httpCalls[0][0],'put');
 });
-test('desktop catalog uses only IPC, returns stored IDs and codes, and preserves zero costs',async()=>{
- const db=await fixture();const previous=global.window;httpCalls.length=0;
+test('product adapter always uses the API, even when a desktop bridge exists, and keeps zero costs',async()=>{
+ const previous=global.window;httpCalls.length=0;
+ const bridge=new Proxy({},{get:()=>{throw new Error('the desktop bridge must not be used for data')}});
  try{
-  let payload;
-  global.window={electronAPI:{createProduct:async data=>{payload=data;return createCatalogProduct(db,{...data,shopId:'shop',doneBy:'manager'})},upsertProduct:async data=>upsertProduct(db,{...data,shop_id:'shop'})}};
+  global.window={electronAPI:bridge};
+  respond=async(method,url,body)=>({id:'p1',name:'Cake',itemCode:'GEN-0001',costPrice:0,price:10,currentStock:2,trackInventory:true,isActive:true});
   const saved=await productsApi.create(draft);
-  assert.equal(payload.id,undefined);assert.equal(payload.item_code,undefined);
-  assert.ok(saved.id);assert.equal(saved.itemCode,'GEN-0001');assert.equal(saved.costPrice,0);assert.equal(saved.currentStock,2);
-  await productsApi.update(saved.id,{...draft,barcode:'new-barcode',isActive:true});
-  assert.equal(db.queryOne('SELECT item_code FROM products WHERE id=?',[saved.id]).item_code,saved.itemCode);
-  global.window.electronAPI.upsertProduct=async()=>{throw new Error('disk unavailable')};
-  await assert.rejects(productsApi.update(saved.id,{...draft,isActive:true}),/disk unavailable/);
-  assert.equal(httpCalls.length,0);
- }finally{global.window=previous;db.db.close()}
+  assert.deepEqual(httpCalls[0].slice(0,2),['post','/products']);
+  assert.equal(saved.id,'p1');assert.equal(saved.itemCode,'GEN-0001');assert.equal(saved.costPrice,0);assert.equal(saved.currentStock,2);
+  respond=async()=>{throw new Error('server rejected')};
+  await assert.rejects(productsApi.update('p1',{...draft,isActive:true}),/server rejected/);
+  assert.deepEqual(httpCalls.at(-1).slice(0,2),['put','/products/p1']);
+ }finally{global.window=previous}
 });
 test('saved product and category names use consistent capitalization without changing codes',async()=>{
  const db=await fixture();
@@ -110,15 +109,17 @@ test('shop IPC enforces role and shop; local update is atomic with its audit que
   assert.equal(updateShop(db,'shop',shopDraft).currency,'LKR');assert.equal(getShop(db,'other').name,'Other');
  }finally{db.db.close()}
 });
-test('shop adapter selects the desktop store offline and propagates failures without HTTP fallback',async()=>{
+test('shop adapter always uses the API and propagates failures',async()=>{
  const previous=global.window;httpCalls.length=0;
  try{
-  global.window={electronAPI:{updateCurrentShop:async data=>({id:'shop',...data}),getCurrentShop:async()=>({id:'shop',...shopDraft})}};
+  global.window={electronAPI:new Proxy({},{get:()=>{throw new Error('the desktop bridge must not be used for data')}})};
+  respond=async(method)=>method==='get'?{id:'shop',...shopDraft}:{id:'shop',...shopDraft,name:'Updated shop'};
   assert.equal((await shopsApi.updateCurrent(shopDraft)).id,'shop');assert.equal((await shopsApi.getCurrent()).id,'shop');
-  global.window.electronAPI.updateCurrentShop=async()=>{throw new Error('write rejected')};
-  await assert.rejects(shopsApi.updateCurrent(shopDraft),/write rejected/);assert.equal(httpCalls.length,0);
-  delete global.window;respond=async()=>{throw new Error('server rejected')};
-  await assert.rejects(shopsApi.updateCurrent(shopDraft),/server rejected/);assert.equal(httpCalls.length,1);
+  assert.deepEqual(httpCalls.map(call=>call[0]),['put','get']);
+  respond=async()=>{throw new Error('server rejected')};
+  await assert.rejects(shopsApi.updateCurrent(shopDraft),/server rejected/);
+  respond=async()=>({});
+  await assert.rejects(shopsApi.getCurrent(),/not configured/);
  }finally{global.window=previous}
 });
 test('product form maps display quantities and preserves the existing image without allocating catalog identifiers',()=>{
