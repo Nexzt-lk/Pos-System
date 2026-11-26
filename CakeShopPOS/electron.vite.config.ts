@@ -29,6 +29,9 @@ export default defineConfig({
       }
     },
     plugins: [react()],
+    // In development the screens come from this server; /api is forwarded to the POS service so the
+    // login cookie and every request share one origin, exactly as in the packaged app.
+    server: { proxy: { '/api': { target: 'http://127.0.0.1:5292', changeOrigin: false } } },
     build: {
       rollupOptions: {
         input: resolve(__dirname, 'index.html')

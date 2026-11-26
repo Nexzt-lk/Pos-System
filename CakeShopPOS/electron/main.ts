@@ -1,34 +1,33 @@
-import { startLocalBackups, stopLocalBackups } from './services/localBackupScheduler'
 import { registerIpc } from './ipc/registerIpc'
 import { app, BrowserWindow, Menu, dialog } from 'electron'
 import path from 'path'
-import { getDatabase } from './db/database'
-import { setupImageProtocol } from './services/imageService'
-import { syncService } from './services/syncService'
 import fs from 'fs'
+import { setupImageProtocol } from './services/imageService'
+import { API_ORIGIN, startApi, stopApi } from './services/apiHost'
 
 let mainWindow: BrowserWindow | null = null
 
 // Completely disable Electron default application menu bar to prevent F10 / Alt from capturing focus
 Menu.setApplicationMenu(null)
 
-// Both development and packaged windows share one database owner.
-{
-  const gotTheLock = app.requestSingleInstanceLock()
-  if (!gotTheLock) {
-    app.quit()
-  } else {
-    app.on('second-instance', () => {
-      if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore()
-        mainWindow.focus()
-      }
-    })
-  }
+// One window per computer. The POS service (.NET API) is the only program that opens the database.
+const gotTheLock = app.requestSingleInstanceLock()
+if (!gotTheLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+  })
 }
 
-const createWindow = async () => {
+const loadingPage = 'data:text/html;charset=utf-8,' + encodeURIComponent(
+  '<body style="margin:0;display:grid;place-items:center;height:100vh;font-family:Segoe UI,sans-serif;background:#f8fafc;color:#334155">' +
+  '<div style="text-align:center"><h2>Nexzt POS</h2><p>Starting the POS service…</p></div></body>')
 
+const createWindow = async () => {
   const preloadPath = fs.existsSync(path.join(__dirname, '../preload/preload.js'))
     ? path.join(__dirname, '../preload/preload.js')
     : path.join(__dirname, '../preload/index.js')
@@ -66,39 +65,40 @@ const createWindow = async () => {
   mainWindow.webContents.on('will-navigate', event => event.preventDefault())
   mainWindow.webContents.session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false))
   mainWindow.maximize()
-
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL'] || process.env.VITE_DEV_SERVER_URL
-  if (devServerUrl) {
-    console.log(`[Electron] Loading Live Dev Server URL: ${devServerUrl}`)
-    mainWindow.loadURL(devServerUrl)
-  } else {
-    console.log(`[Electron] Loading Production Bundled File: ${path.join(__dirname, '../renderer/index.html')}`)
-    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
-  }
-
-  startLocalBackups()
-  syncService.startBackgroundSync()
+  await mainWindow.loadURL(loadingPage)
 }
 
+// Development uses the Vite server (it proxies /api to the service); a packaged app uses the screens the
+// service itself serves, so the login cookie and every request share one origin.
+const screensUrl = () => process.env['ELECTRON_RENDERER_URL'] || process.env.VITE_DEV_SERVER_URL || API_ORIGIN + '/'
+
 app.whenReady().then(async () => {
+  if (!gotTheLock) return
   setupImageProtocol()
-
-  // Initialize SQLite database
-  await getDatabase()
-
-  // Register IPC Handlers
   registerIpc()
-
   await createWindow()
+  await startApi()
+  console.log(`[Electron] Loading screens from ${screensUrl()}`)
+  await mainWindow?.loadURL(screensUrl())
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) createWindow().then(() => mainWindow?.loadURL(screensUrl()))
   })
-}).catch(error => { dialog.showErrorBox('POS could not start', error instanceof Error ? error.message : 'Database startup failed'); app.quit() })
+}).catch(async error => {
+  dialog.showErrorBox('POS could not start', error instanceof Error ? error.message : 'The POS service failed to start')
+  await stopApi()
+  app.quit()
+})
+
+let stopping = false
+app.on('before-quit', event => {
+  if (stopping) return
+  stopping = true
+  event.preventDefault()
+  void stopApi().finally(() => app.quit())
+})
 
 app.on('window-all-closed', () => {
-  stopLocalBackups()
-  syncService.stopBackgroundSync()
   if (process.platform !== 'darwin') {
     app.quit()
   }
