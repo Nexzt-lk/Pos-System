@@ -43,7 +43,7 @@ if (!args.has('--history')) {
 }
 
 if (args.has('--artifacts')) {
-  for (const directory of ['CakeShopPOS/out', 'CakeShopPOS/dist']) walk(resolve(root, directory), true)
+  for (const directory of ['CakeShopPOS/out', 'CakeShopPOS/dist', 'CakeShopPOS/build-api']) walk(resolve(root, directory), true)
   for (const directory of [
     'CakeShopAPI/CakeShop.API/bin',
     'CakeShopAPI/CakeShop.Application/bin',

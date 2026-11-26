@@ -8,23 +8,24 @@ directories:
 
 files:
   - "out/**/*"
-  - "node_modules/**/*"
-  - "!node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}"
-  - "!node_modules/*/{test,__tests__,tests,powered-test,example,examples}"
+  - "!out/renderer/**/*"
+  # The shell bundle needs only Node and Electron built-ins; the screens are bundled into the service folder.
+  - "!node_modules/**/*"
   - "package.json"
 
 extraResources:
-  - from: "node_modules/sql.js/dist/sql-wasm.wasm"
-    to: "sql-wasm.wasm"
+  # The POS service: a self-contained .NET API, so the shop PC needs no .NET installation.
+  - from: "build-api"
+    to: "api"
+  # The built screens, served by that service from one origin (see Frontend:Path).
+  - from: "out/renderer"
+    to: "web"
   - from: "public/images"
     to: "images"
   - from: "build/icon.ico"
     to: "icon.ico"
 
 asar: true
-asarUnpack:
-  - "**/node_modules/sql.js/**/*"
-
 win:
   target:
     - target: nsis
