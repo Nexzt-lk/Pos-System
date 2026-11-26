@@ -27,6 +27,7 @@ public class DatabaseInitializer
         EnsureColumnsExist(connection);
         ExpandUserRoles(connection);
         InventoryOperationMigration.Apply(connection);
+        SchemaAlignment.Apply(connection);
         using (var migration = connection.CreateCommand())
         {
             migration.CommandText = "CREATE TABLE IF NOT EXISTS order_counters(prefix TEXT PRIMARY KEY, last_seq INTEGER NOT NULL); CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_number ON orders(order_no); CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_local_id ON orders(local_id) WHERE local_id IS NOT NULL AND local_id != '';";
@@ -35,10 +36,11 @@ public class DatabaseInitializer
         SeedDefaultShopIfEmpty(connection);
 
         SeedDefaultUsersIfEmpty(connection);
-        SeedDefaultCategoriesIfEmpty(connection);
+        // Default categories are no longer seeded: categories exist only when the owner creates them.
         CakeShop.Infrastructure.Services.AuthSecurity.Migrate(connection);
         MoneyMigration.Apply(connection);
         ReferenceCodes.Migrate(connection);
+        SchemaAlignment.AddSyncTimestamps(connection);
         using var info = connection.CreateCommand();
         info.CommandText = "SELECT COUNT(*) FROM pragma_table_info('stock_movements') WHERE name='done_by';";
         if (Convert.ToInt32(info.ExecuteScalar()) == 0)

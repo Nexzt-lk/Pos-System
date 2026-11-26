@@ -3,6 +3,7 @@ using CakeShop.Application.Services;
 using CakeShop.Infrastructure.Data;
 using CakeShop.Infrastructure.Repositories;
 using CakeShop.Infrastructure.Services;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -54,6 +55,16 @@ builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IAuthSecurity, AuthSecurity>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IShopService, ShopService>();
+builder.Services.AddScoped<ISupplierRepository, SupplierRepository>();
+builder.Services.AddScoped<ISupplierService, SupplierService>();
+builder.Services.AddScoped<IAnalyticsQueries, AnalyticsQueries>();
+builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
+builder.Services.AddScoped<IStockQueries, StockQueries>();
+builder.Services.AddScoped<IStockQueryService, StockQueryService>();
+builder.Services.AddScoped<IExpenseQueries, ExpenseQueries>();
+builder.Services.AddScoped<IExpenseQueryService, ExpenseQueryService>();
+builder.Services.AddScoped<ICashSessionRepository, CashSessionRepository>();
+builder.Services.AddScoped<ICashSessionService, CashSessionService>();
 builder.Services.AddScoped<IInventoryService, InventoryService>();
 CakeShop.API.Security.ApiSecurity.Register(builder.Services);
 builder.Services.AddControllers(o => o.Filters.AddService<CakeShop.API.Security.ShopScopeFilter>());
@@ -77,6 +88,17 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 app.UseExceptionHandler();
 
+// The desktop shell serves the built screens from this same origin (Frontend:Path), so the login cookie,
+// CORS and the origin check need no special cases. Unset in development, where the Vite server is used.
+var frontendPath = builder.Configuration["Frontend:Path"];
+var frontendFiles = !string.IsNullOrWhiteSpace(frontendPath) && Directory.Exists(frontendPath)
+    ? new PhysicalFileProvider(Path.GetFullPath(frontendPath)) : null;
+if (frontendFiles != null)
+{
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontendFiles });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = frontendFiles });
+}
+
 // Run the schema script on startup — safe to run every time (IF NOT EXISTS).
 using (var scope = app.Services.CreateScope())
 {
@@ -91,9 +113,11 @@ if (app.Environment.IsDevelopment())
 }
 
 // Reject cross-origin session writes, including login CSRF. Non-browser clients omit Origin.
-app.Use(async (context, next) => {
+app.Use(async (context, next) =>
+{
     var origin = context.Request.Headers.Origin.ToString();
-    if (context.Request.Method != "GET" && context.Request.Method != "HEAD" && origin.Length > 0 && origin != "http://localhost:5173" && origin != "http://127.0.0.1:5173" && origin != $"{context.Request.Scheme}://{context.Request.Host}") {
+    if (context.Request.Method != "GET" && context.Request.Method != "HEAD" && origin.Length > 0 && origin != "http://localhost:5173" && origin != "http://127.0.0.1:5173" && origin != $"{context.Request.Scheme}://{context.Request.Host}")
+    {
         context.Response.StatusCode = 403; return;
     }
     await next();
@@ -102,6 +126,22 @@ app.UseCors("ElectronLocal");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+// Lets the desktop shell know the API is up. Anonymous and reveals nothing.
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+// The desktop shell starts this process with a one-time secret and uses it to stop the API cleanly, so the
+// shutdown backup runs and the database is released. Without the secret the route does not exist.
+var shutdownToken = builder.Configuration["Api:ShutdownToken"];
+if (!string.IsNullOrEmpty(shutdownToken))
+    app.MapPost("/api/shutdown", (HttpRequest request, IHostApplicationLifetime lifetime) =>
+    {
+        if (request.Headers["X-Shutdown-Token"] != shutdownToken) return Results.NotFound();
+        lifetime.StopApplication();
+        return Results.Ok();
+    }).AllowAnonymous();
+// Any other path that is not an API route gets the single-page app.
+if (frontendFiles != null)
+    app.MapFallbackToFile("/{*path:regex(^(?!api(/|$))[^.]*$)}", "index.html", new StaticFileOptions { FileProvider = frontendFiles }).AllowAnonymous();
 
 // Fixed local port so Electron always knows where to find the API.
-app.Run("http://127.0.0.1:5292");
+app.Run(builder.Configuration["Api:Url"] ?? "http://127.0.0.1:5292");
+public partial class Program { }

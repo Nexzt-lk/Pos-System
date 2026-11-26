@@ -18,7 +18,8 @@ public class ShopScopeFilter : IAsyncActionFilter
   if (string.IsNullOrEmpty(shop)) { c.Result = new ForbidResult(); return; }
   bool owner = p.IsInRole("owner"), manager = owner || p.IsInRole("manager");
   bool write = c.HttpContext.Request.Method != "GET";
-  if (((controller is "Backup" or "Sync" || controller == "Categories" && write) && !owner) || ((controller is "Reports" or "Expenses" or "Inventory" || controller == "Auth" && action != "Logout" || controller is "Products" or "Shops" && write) && !manager)) { c.Result = new ForbidResult(); return; }
+  if (((controller is "Backup" or "Sync" || controller is "Categories" or "Suppliers" && write) && !owner) || ((controller is "Reports" or "Expenses" or "Suppliers" || controller == "Inventory" && action != "GetLowStock" || controller == "Auth" && action != "Logout" || controller is "Products" or "Shops" && write) && !manager)) { c.Result = new ForbidResult(); return; }
+  if (controller == "CashSessions" && action is "GetByDate" or "GetRecent" && !manager) { c.Result = new ForbidResult(); return; }
   if (controller == "Auth" && action is "GetUsers" or "CreateUser" or "DeleteUser" && !owner) { c.Result = new ForbidResult(); return; }
   using var conn = factory.CreateConnection();
   bool Belongs(string table, string id, string column = "id") {
@@ -27,7 +28,7 @@ public class ShopScopeFilter : IAsyncActionFilter
   }
   if (c.ActionArguments.TryGetValue("shopId",out var requested) && requested != null && requested.ToString() != shop) { c.Result = new ForbidResult(); return; }
   if (c.ActionArguments.ContainsKey("shopId")) c.ActionArguments["shopId"] = shop;
-  if (c.ActionArguments.TryGetValue("id",out var id) && controller is "Products" or "Orders" or "Expenses" && !Belongs(controller.ToLowerInvariant(), id!.ToString()!)) { c.Result = new NotFoundResult(); return; }
+  if (c.ActionArguments.TryGetValue("id",out var id) && controller is "Products" or "Orders" or "Expenses" or "Suppliers" && !Belongs(controller.ToLowerInvariant(), id!.ToString()!)) { c.Result = new NotFoundResult(); return; }
   if (c.ActionArguments.TryGetValue("productId",out var product) && !Belongs("products",product!.ToString()!)) { c.Result = new NotFoundResult(); return; }
   foreach(var arg in c.ActionArguments.Values.ToArray()) {
    if(arg == null) continue;
@@ -39,6 +40,11 @@ public class ShopScopeFilter : IAsyncActionFilter
     if(Convert.ToInt32(categoryCheck.ExecuteScalar())!=1){c.Result=new NotFoundResult();return;}
    }
    if(arg is CreateExpenseRequest expense && !string.IsNullOrEmpty(expense.LinkedProductId) && !Belongs("products",expense.LinkedProductId)) { c.Result=new NotFoundResult(); return; }
+   if(arg is CreateExpenseRequest linked && !string.IsNullOrEmpty(linked.LinkedStockMovementId) && !Belongs("stock_movements",linked.LinkedStockMovementId)) { c.Result=new NotFoundResult(); return; }
+   if(arg is CreateExpenseRequest or UpdateExpenseRequest) {
+    var supplierId = arg is CreateExpenseRequest ce ? ce.SupplierId : ((UpdateExpenseRequest)arg).SupplierId;
+    if(!string.IsNullOrEmpty(supplierId) && !Belongs("suppliers",supplierId)) { c.Result=new NotFoundResult(); return; }
+   }
    if(arg is CreateUserRequest u && (!new[]{"owner","cashier","staff"}.Contains(u.Role) || !owner)) { c.Result = new ForbidResult(); return; }
    if(arg is CreateProductRequest createProduct) createProduct.DoneBy=p.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
    if(arg is InventoryOperationRequest operation) operation.DoneBy=p.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
