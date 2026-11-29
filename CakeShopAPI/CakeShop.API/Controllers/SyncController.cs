@@ -1,9 +1,12 @@
+using CakeShop.API.Security;
+using Microsoft.AspNetCore.Authorization;
 using CakeShop.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CakeShop.API.Controllers;
 
 [ApiController]
+[Authorize(Policy = ApiSecurity.OwnerOnly)]
 [Route("api/[controller]")]
 public class SyncController : ControllerBase
 {

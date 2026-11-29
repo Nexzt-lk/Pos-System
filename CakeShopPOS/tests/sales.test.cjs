@@ -124,14 +124,31 @@ test('cart updates preserve old snapshots and clamp discounts consistently',()=>
  store.getState().addItem(product,1);
  assert.equal(previous[0].quantity,2);assert.equal(store.getState().items[0].quantity,3);
  store.getState().setItemDiscount('p',25);
+ assert.equal(store.getState().items[0].discount,25);
+ // Changing the quantity applies the product's own discount again (none here).
  store.getState().setItemQuantity('p',1);
- assert.equal(store.getState().items[0].discount,10);assert.equal(store.getState().getTotalAmount(),0);
+ assert.equal(store.getState().items[0].discount,0);assert.equal(store.getState().getTotalAmount(),10);
  store.getState().setItemDiscount('p',-5);
  assert.equal(store.getState().items[0].subtotal,10);assert.equal(store.getState().getSubtotal(),10);
  store.getState().addItem(product,1,true,NaN);
  store.getState().updateQuantity('p',NaN);
  assert.equal(store.getState().items[0].quantity,1);
  store.getState().updateQuantity('p',99);assert.equal(store.getState().items[0].quantity,10);
+ store.getState().clearCart();
+});
+
+test('the owner product discount is applied in the cart and never rounds above the server limit',()=>{
+ const {useCartStore:store}=require('../src/store/cartStore.ts');
+ store.getState().clearCart();
+ const cake={id:'c',shop_id:'shop',name:'Cake',price:333.33,current_stock:50,track_inventory:true,discount_percent:12.5};
+ store.getState().addItem(cake,1);
+ // 12.5% of 333.33 is 41.66625: the cart gives 41.66, the server allows up to 41.67.
+ assert.equal(store.getState().items[0].discount,41.66);
+ store.getState().setItemQuantity('c',3);
+ assert.equal(store.getState().items[0].discount,124.99); // 12.5% of 999.99 = 124.99875
+ // Selling a weighed item by typed price keeps only the rounding, not the product discount.
+ store.getState().addItem(cake,0.3,true,99.99);
+ assert.equal(store.getState().items[0].discount,0.01);assert.equal(store.getState().items[0].priced_by_amount,true); // 0.3 kg = 100.00, typed 99.99
  store.getState().clearCart();
 });
 

@@ -2,6 +2,7 @@ import { Form,message } from 'antd'
 import { useMemo,useRef,useState } from 'react'
 import { productsApi } from '../../api/productsApi'
 import { useAppStore } from '../../store/appStore'
+import { canManageCatalog } from '../../lib/permissions'
 import { Product } from '../../types/product'
 import { productFormRequest,type ProductFormValues } from './productForm'
 import { useProductCatalog } from './useProductCatalog'
@@ -39,6 +40,7 @@ export function useProductsPage() {
         barcode: product.barcode,
         price: product.price,
         cost_price: product.cost_price || 0,
+        discount_percent: product.discount_percent || 0,
         unit: product.unit || 'pcs',
         track_inventory: Boolean(product.track_inventory),
         description: product.description || '',
@@ -58,6 +60,7 @@ export function useProductsPage() {
         unit: 'pcs',
         price: 0,
         cost_price: 0,
+        discount_percent: 0,
         initial_stock: 10,
         initial_stock_kg: 1,
         initial_stock_g: 0,
@@ -163,5 +166,6 @@ export function useProductsPage() {
 
   // Margin calculation for modal
 
-  return { currentShop, products, categories, isLoading, error, loadData, saving, isSaving, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, stockFilter, setStockFilter, sortBy, setSortBy, viewMode, isModalOpen, setIsModalOpen, editingProduct, form, handleOpenModal, handleClearBarcode, handleSaveProduct, handleDeleteProduct, totalCount, inStockCount, lowStockProducts, lowStockCount, outOfStockCount, filteredProducts, categoryCounts }
+  const canEdit = canManageCatalog(useAppStore((state) => state.currentUser?.role))
+  return { canEdit, currentShop, products, categories, isLoading, error, loadData, saving, isSaving, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, stockFilter, setStockFilter, sortBy, setSortBy, viewMode, isModalOpen, setIsModalOpen, editingProduct, form, handleOpenModal, handleClearBarcode, handleSaveProduct, handleDeleteProduct, totalCount, inStockCount, lowStockProducts, lowStockCount, outOfStockCount, filteredProducts, categoryCounts }
 }

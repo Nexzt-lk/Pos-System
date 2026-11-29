@@ -80,11 +80,11 @@ public class ProductRepository : IProductRepository
             cmd.Transaction = transaction;
             cmd.CommandText = @"
                 INSERT INTO products
-                    (id, category_id, shop_id, item_code, product_code, name, description, price, cost_price,
+                    (id, category_id, shop_id, item_code, product_code, name, description, price, cost_price, discount_percent,
                      barcode, image_path, unit, track_inventory, is_active,
                      created_at, updated_at, sync_status)
                 VALUES
-                    ($id, $catId, $shopId, $code, $productCode, $name, $desc, $price, $cost,
+                    ($id, $catId, $shopId, $code, $productCode, $name, $desc, $price, $cost, $discount,
                      $barcode, $img, $unit, $track, 1,
                      $created, $updated, 'pending');";
             BindProductParams(cmd, product);
@@ -136,7 +136,7 @@ public class ProductRepository : IProductRepository
                     category_id = $catId,
                     shop_id = CASE WHEN $shopId IS NOT NULL AND $shopId != '' THEN $shopId ELSE shop_id END,
                     name = $name, description = $desc,
-                    price = $price, cost_price = $cost, barcode = $barcode,
+                    price = $price, cost_price = $cost, discount_percent = $discount, barcode = $barcode,
                     image_path = $img,
                     unit = $unit, track_inventory = $track, is_active = $active,
                     updated_at = $updated, sync_status = 'pending'
@@ -214,6 +214,7 @@ public class ProductRepository : IProductRepository
         cmd.Parameters.AddWithValue("$desc", (object?)p.Description ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$price", p.Price);
         cmd.Parameters.AddWithValue("$cost", (object?)p.CostPrice ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$discount", p.DiscountPercent.ToString(System.Globalization.CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("$barcode", (object?)p.Barcode ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$img", (object?)p.ImagePath ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$unit", p.Unit);
@@ -231,6 +232,7 @@ public class ProductRepository : IProductRepository
         Description = r.IsDBNull(r.GetOrdinal("description")) ? null : r.GetString(r.GetOrdinal("description")),
         Price = r.GetDecimal(r.GetOrdinal("price")),
         CostPrice = r.IsDBNull(r.GetOrdinal("cost_price")) ? null : r.GetDecimal(r.GetOrdinal("cost_price")),
+        DiscountPercent = r.IsDBNull(r.GetOrdinal("discount_percent")) ? 0 : r.GetDecimal(r.GetOrdinal("discount_percent")),
         Barcode = r.IsDBNull(r.GetOrdinal("barcode")) ? null : r.GetString(r.GetOrdinal("barcode")),
         ImagePath = r.IsDBNull(r.GetOrdinal("image_path")) ? null : r.GetString(r.GetOrdinal("image_path")),
         Unit = r.GetString(r.GetOrdinal("unit")),

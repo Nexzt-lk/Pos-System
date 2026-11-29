@@ -12,6 +12,8 @@ public class Product
     public string? Description { get; set; }
     public decimal Price { get; set; }
     public decimal? CostPrice { get; set; }
+    // Discount the owner allows on this product, in percent (0 = none). Cashiers may give at most this.
+    public decimal DiscountPercent { get; set; }
     public string? Barcode { get; set; }                   // null if manually-entered, no barcode
     public string? ImagePath { get; set; }
     public string Unit { get; set; } = "pcs";

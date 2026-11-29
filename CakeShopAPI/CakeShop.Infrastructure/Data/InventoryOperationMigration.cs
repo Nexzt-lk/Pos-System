@@ -20,6 +20,11 @@ public static class InventoryOperationMigration
         Add("suppliers","shop_id","TEXT");
         Add("stock_movements","total_cost","TEXT");
         Add("stock_movements","done_by","TEXT");
+        // Sales and stock changes mark inventory rows for cloud backup. The schema file never had this
+        // column (only the old desktop schema did), so on a new database every tracked-product sale failed.
+        Add("inventory","sync_status","TEXT DEFAULT 'pending'");
+        // The owner's per-product discount, in percent; cashiers may give at most this.
+        Add("products","discount_percent","TEXT NOT NULL DEFAULT '0'");
         tx.Commit();
     }
 }

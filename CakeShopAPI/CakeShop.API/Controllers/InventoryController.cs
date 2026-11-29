@@ -1,3 +1,5 @@
+using CakeShop.API.Security;
+using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using CakeShop.Application.Interfaces;
 using CakeShop.Application.DTOs;
@@ -21,6 +23,7 @@ public class InventoryController : ControllerBase
         Ok(await _queries.GetLowStockAsync(User.FindFirstValue("shop")!));
 
     // Manager and owner.
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpGet("purchases")]
     public async Task<IActionResult> GetPurchases([FromQuery] StockPurchaseFilter filter)
     {
@@ -28,10 +31,12 @@ public class InventoryController : ControllerBase
         return Ok(await _queries.GetPurchasesAsync(filter));
     }
 
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpPost("operation")]
     public async Task<ActionResult<InventoryOperationResult>> SaveOperation([FromBody] InventoryOperationRequest request) =>
         Ok(await _operations.SaveAsync(request));
 
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpPost("movement")]
     public async Task<ActionResult<StockMovementDto>> RecordMovement([FromBody] RecordStockMovementRequest request)
     {
@@ -46,6 +51,7 @@ public class InventoryController : ControllerBase
         }
     }
 
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpGet("movements/{productId}")]
     public async Task<ActionResult<List<StockMovementDto>>> GetByProduct(string productId)
     {

@@ -9,7 +9,16 @@ export interface CartItem extends OrderItem {
   unit: string
   current_stock?: number
   track_inventory?: boolean
+  // The owner's discount on this product, in percent. The server lets cashiers give at most this.
+  discount_percent?: number
+  // True when the cashier typed the price (weighed items): the discount is then only the rounding left over.
+  priced_by_amount?: boolean
 }
+
+// The product's discount for a line, in rupees. Rounded down to the cent so it never exceeds what the
+// server allows (it rounds the same amount to the nearest cent).
+const productDiscount = (unitPrice: number, quantity: number, percent = 0): number =>
+  percent > 0 ? Math.floor(lineGross(unitPrice, quantity) * percent / 100 + 1e-9) / 100 : 0
 
 interface CartState {
   items: CartItem[]
@@ -59,8 +68,9 @@ export const useCartStore = create<CartState>((set, get) => ({
       const qty = Math.round(Math.min(requested, quantityLimit) * 1000) / 1000
       if (qty <= 0) return state
       const gross = lineGross(product.price, qty) / 100
+      const discountPercent = product.discount_percent ?? 0
       const discount = customSubtotal === undefined
-        ? Math.min(previous?.discount ?? 0, gross)
+        ? Math.min(productDiscount(product.price, qty, discountPercent), gross)
         : Math.max(0, Math.min(gross, Math.round((gross - customSubtotal) * 100) / 100))
       const item: CartItem = {
         shop_id: product.shop_id || 'default', product_id: product.id, product_name: product.name,
@@ -68,7 +78,8 @@ export const useCartStore = create<CartState>((set, get) => ({
         subtotal: calculateTotals([{unit_price:product.price,quantity:qty,discount}]).subtotal,
         barcode: product.barcode, image_path: product.image_path || product.imagePath,
         unit: product.unit || 'pcs', current_stock: product.current_stock,
-        track_inventory: product.track_inventory
+        track_inventory: product.track_inventory,
+        discount_percent: discountPercent, priced_by_amount: customSubtotal !== undefined
       }
       return {items: previous ? state.items.map(existing => existing.product_id === product.id ? item : existing) : [...state.items,item]}
     })
@@ -87,8 +98,9 @@ export const useCartStore = create<CartState>((set, get) => ({
       const available = item.track_inventory ? item.current_stock ?? quantity : quantity
       const qty = Math.round(Math.min(quantity, available) * 1000) / 1000
       if (qty <= 0) return []
-      const discount = Math.min(item.discount,lineGross(item.unit_price,qty)/100)
-      const next = {...item,quantity:qty,discount}
+      // Typing a new quantity drops a typed price, so the product's own discount applies again.
+      const discount = Math.min(productDiscount(item.unit_price, qty, item.discount_percent), lineGross(item.unit_price,qty)/100)
+      const next = {...item,quantity:qty,discount,priced_by_amount:false}
       return [{...next,subtotal:calculateTotals([next]).subtotal}]
     })}))
   },

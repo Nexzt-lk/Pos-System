@@ -1,3 +1,5 @@
+using CakeShop.API.Security;
+using Microsoft.AspNetCore.Authorization;
 using CakeShop.Application.Interfaces;
 using System.Security.Claims;
 
@@ -8,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace CakeShop.API.Controllers;
 
 [ApiController]
+[Authorize(Policy = ApiSecurity.ManagerOrOwner)]
 [Route("api/[controller]")]
 public class ReportsController : ControllerBase
 {

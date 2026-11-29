@@ -10,32 +10,7 @@ import loginBgImage from '../../assets/nexzt-login-bg.jpg'
 import nexztBrandWhite from '../../assets/nexzt-brand-white.png'
 import nexztStackedLogo from '../../assets/nexzt-logo-stacked.png'
 
-import { Shop } from '../../types/shop'
 
-
-export const KATUGASTOTA_SHOP: Shop = {
-  id: 'b0000000-0000-0000-0000-000000000001',
-  tenant_id: 'a0000000-0000-0000-0000-000000000001',
-  name: 'Wasana Cake - Katugastota',
-  branch_code: 'B1',
-  address: 'Horana Wasana Bakers Galagedara Road Katugastota',
-  phone: '071-1172201',
-  email: 'wasana@cakes.lk',
-  currency: 'LKR',
-  is_active: true
-}
-
-export const POOJAPITIYA_SHOP: Shop = {
-  id: 'b0000000-0000-0000-0000-000000000002',
-  tenant_id: 'a0000000-0000-0000-0000-000000000001',
-  name: 'Wasana Cake - Poojapitiya',
-  branch_code: 'B2',
-  address: 'Wasana Cake, Poojapitiya Road, Poojapitiya',
-  phone: '071-1172201',
-  email: 'poojapitiya@wasanacake.com',
-  currency: 'LKR',
-  is_active: true
-}
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('')
@@ -56,9 +31,10 @@ export const LoginPage: React.FC = () => {
     if (!result?.success || !result.user) throw new Error(result?.message || 'Login failed.')
     const user = result.user
     const shopId = user.shop_id || user.shopId
+    // The account's shop is fixed by the server. Use its id now; Layout loads the full shop details.
+    const current = useAppStore.getState().currentShop
     if (result.shop) setShop(result.shop)
-    else if (shopId === POOJAPITIYA_SHOP.id) setShop(POOJAPITIYA_SHOP)
-    else if (shopId === KATUGASTOTA_SHOP.id) setShop(KATUGASTOTA_SHOP)
+    else if (shopId && current && current.id !== shopId) setShop({ ...current, id: shopId })
     setUser({ ...user, shop_id: shopId, shopId })
   }
 
@@ -105,11 +81,15 @@ export const LoginPage: React.FC = () => {
           50% { opacity: 0.75; transform: scale(1.06); }
         }
 
-        /* Fullscreen 16:9 Screen-Fit Container */
+        /* Desktop and laptop screens (about 1024x600 up to 4K). --u is one design pixel at 1920x1080: it
+           shrinks and grows with whichever of the window's width or height is tighter, so the whole screen
+           always fits. If a very small window still cannot fit it, the page scrolls instead of clipping. */
         .nx-login-viewport {
+          --u: clamp(0.8px, min(0.0520833vw, 0.0925926vh), 1.6px);
           height: 100vh;
           width: 100vw;
-          overflow: hidden;
+          overflow-x: hidden;
+          overflow-y: auto;
           margin: 0;
           padding: 0;
           display: flex;
@@ -128,15 +108,15 @@ export const LoginPage: React.FC = () => {
         /* Left Side: Native Crisp Typography & Brand Content */
         .nx-left-content {
           flex: 1;
-          height: 100vh;
+          min-width: 0;
+          min-height: 100%;
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          padding: 38px 48px 32px 54px;
+          padding: calc(var(--u) * 38) calc(var(--u) * 48) calc(var(--u) * 32) calc(var(--u) * 54);
           box-sizing: border-box;
           z-index: 5;
           position: relative;
-          overflow: hidden;
         }
 
         .nx-hero-top {
@@ -145,22 +125,22 @@ export const LoginPage: React.FC = () => {
         }
 
         .nx-hero-brand-logo {
-          height: 38px;
+          height: calc(var(--u) * 38);
           width: auto;
-          max-width: 180px;
+          max-width: calc(var(--u) * 180);
           object-fit: contain;
-          margin-bottom: 22px;
+          margin-bottom: calc(var(--u) * 22);
           display: block;
         }
 
         .nx-system-tag {
-          font-size: 11px;
+          font-size: max(10px, calc(var(--u) * 11));
           font-weight: 700;
           letter-spacing: 0.22em;
           color: rgba(255, 255, 255, 0.75);
           text-transform: uppercase;
           display: inline-block;
-          margin-bottom: 8px;
+          margin-bottom: calc(var(--u) * 8);
           position: relative;
           width: fit-content;
         }
@@ -169,19 +149,19 @@ export const LoginPage: React.FC = () => {
           content: '';
           position: absolute;
           left: 0;
-          bottom: -4px;
-          width: 32px;
-          height: 2px;
+          bottom: calc(var(--u) * -4);
+          width: calc(var(--u) * 32);
+          height: calc(var(--u) * 2);
           background: #22c55e;
-          border-radius: 2px;
+          border-radius: calc(var(--u) * 2);
         }
 
         .nx-hero-headline {
-          font-size: clamp(32px, 3.8vw, 50px);
+          font-size: max(30px, calc(var(--u) * 50));
           font-weight: 800;
           line-height: 1.12;
           color: #ffffff;
-          margin: 12px 0 10px 0;
+          margin: calc(var(--u) * 12) 0 calc(var(--u) * 10) 0;
           letter-spacing: -0.025em;
         }
 
@@ -190,32 +170,32 @@ export const LoginPage: React.FC = () => {
         }
 
         .nx-hero-subtext {
-          font-size: 13.5px;
+          font-size: max(11px, calc(var(--u) * 13.5));
           line-height: 1.5;
           color: rgba(255, 255, 255, 0.70);
-          max-width: 440px;
-          margin: 0 0 24px 0;
+          max-width: calc(var(--u) * 440);
+          margin: 0 0 calc(var(--u) * 24) 0;
         }
 
         /* Feature Bullet List */
         .nx-features-list {
           display: flex;
           flex-direction: column;
-          gap: 13px;
+          gap: calc(var(--u) * 13);
         }
 
         .nx-feature-item {
           display: flex;
           align-items: center;
-          gap: 14px;
-          font-size: 13.5px;
+          gap: calc(var(--u) * 14);
+          font-size: max(11px, calc(var(--u) * 13.5));
           font-weight: 600;
           color: rgba(255, 255, 255, 0.92);
         }
 
         .nx-feature-icon-badge {
-          width: 34px;
-          height: 34px;
+          width: calc(var(--u) * 34);
+          height: calc(var(--u) * 34);
           border-radius: 50%;
           background: rgba(22, 163, 74, 0.24);
           border: 1px solid rgba(34, 197, 94, 0.45);
@@ -231,8 +211,8 @@ export const LoginPage: React.FC = () => {
         .nx-hero-bottom-tag {
           display: flex;
           align-items: center;
-          gap: 10px;
-          font-size: 12px;
+          gap: calc(var(--u) * 10);
+          font-size: max(10px, calc(var(--u) * 12));
           font-weight: 600;
           color: rgba(255, 255, 255, 0.65);
           letter-spacing: 0.05em;
@@ -240,22 +220,22 @@ export const LoginPage: React.FC = () => {
 
         .nx-hero-bottom-tag::before {
           content: '';
-          width: 22px;
-          height: 2.5px;
+          width: calc(var(--u) * 22);
+          height: calc(var(--u) * 2.5);
           background: #22c55e;
-          border-radius: 2px;
+          border-radius: calc(var(--u) * 2);
         }
 
         /* Right Side: Container for White Card */
         .nx-right-content {
-          width: 460px;
+          width: calc(var(--u) * 460);
           flex-shrink: 0;
-          height: 100vh;
+          min-height: 100%;
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          padding: 20px 38px 30px;
+          padding: calc(var(--u) * 20) calc(var(--u) * 38) calc(var(--u) * 30);
           box-sizing: border-box;
           position: relative;
           z-index: 10;
@@ -263,9 +243,9 @@ export const LoginPage: React.FC = () => {
 
         .nx-version-indicator {
           position: absolute;
-          top: 18px;
-          right: 28px;
-          font-size: 11.5px;
+          top: calc(var(--u) * 18);
+          right: calc(var(--u) * 28);
+          font-size: max(10px, calc(var(--u) * 11.5));
           font-weight: 500;
           color: rgba(255, 255, 255, 0.45);
           letter-spacing: 0.04em;
@@ -274,10 +254,10 @@ export const LoginPage: React.FC = () => {
         /* Ambient Corner Glow */
         .nx-ambient-glow-corner {
           position: absolute;
-          bottom: -60px;
-          right: -60px;
-          width: 340px;
-          height: 340px;
+          bottom: calc(var(--u) * -60);
+          right: calc(var(--u) * -60);
+          width: calc(var(--u) * 340);
+          height: calc(var(--u) * 340);
           border-radius: 50%;
           background: radial-gradient(circle, rgba(22, 163, 74, 0.38) 0%, rgba(34, 197, 94, 0.12) 50%, transparent 70%);
           filter: blur(55px);
@@ -289,13 +269,13 @@ export const LoginPage: React.FC = () => {
         /* White Floating Login Card (Mockup Match) */
         .nx-login-card {
           width: 100%;
-          max-width: 380px;
+          max-width: calc(var(--u) * 380);
           background: #ffffff;
-          border-radius: 26px;
+          border-radius: calc(var(--u) * 26);
           box-shadow: 
             0 25px 60px -12px rgba(0, 0, 0, 0.55),
             0 0 0 1px rgba(255, 255, 255, 0.12);
-          padding: 24px 26px 20px;
+          padding: calc(var(--u) * 24) calc(var(--u) * 26) calc(var(--u) * 20);
           box-sizing: border-box;
           position: relative;
           z-index: 10;
@@ -309,29 +289,29 @@ export const LoginPage: React.FC = () => {
           display: flex;
           align-items: center;
           justify-content: center;
-          margin-bottom: 8px;
+          margin-bottom: calc(var(--u) * 8);
         }
 
         .nx-card-logo-img {
-          height: 64px;
+          height: calc(var(--u) * 64);
           width: auto;
           object-fit: contain;
           display: block;
         }
 
         .nx-card-title {
-          font-size: 24px;
+          font-size: max(19px, calc(var(--u) * 24));
           font-weight: 800;
           color: #0f172a;
-          margin: 0 0 3px 0;
+          margin: 0 0 calc(var(--u) * 3) 0;
           letter-spacing: -0.02em;
           text-align: center;
         }
 
         .nx-card-subtitle {
-          font-size: 12px;
+          font-size: max(10px, calc(var(--u) * 12));
           color: #64748b;
-          margin: 0 0 16px 0;
+          margin: 0 0 calc(var(--u) * 16) 0;
           text-align: center;
         }
 
@@ -340,15 +320,15 @@ export const LoginPage: React.FC = () => {
           width: 100%;
           display: flex;
           align-items: center;
-          gap: 8px;
-          padding: 8px 12px;
-          border-radius: 10px;
+          gap: calc(var(--u) * 8);
+          padding: calc(var(--u) * 8) calc(var(--u) * 12);
+          border-radius: calc(var(--u) * 10);
           background: #fef2f2;
           border: 1px solid #fecaca;
           color: #dc2626;
-          font-size: 11.5px;
+          font-size: max(10px, calc(var(--u) * 11.5));
           font-weight: 500;
-          margin-bottom: 14px;
+          margin-bottom: calc(var(--u) * 14);
           animation: shake 0.4s ease;
           box-sizing: border-box;
         }
@@ -358,19 +338,19 @@ export const LoginPage: React.FC = () => {
           width: 100%;
           display: flex;
           flex-direction: column;
-          gap: 11px;
-          margin-bottom: 12px;
+          gap: calc(var(--u) * 11);
+          margin-bottom: calc(var(--u) * 12);
         }
 
         .nx-mockup-input-pill {
           display: flex;
           align-items: center;
           width: 100%;
-          height: 46px;
+          height: calc(var(--u) * 46);
           background: #f8fafc;
           border: 1.5px solid #e2e8f0;
-          border-radius: 12px;
-          padding: 0 15px;
+          border-radius: calc(var(--u) * 12);
+          padding: 0 calc(var(--u) * 15);
           box-sizing: border-box;
           transition: all 0.2s ease;
         }
@@ -392,7 +372,7 @@ export const LoginPage: React.FC = () => {
           border: none;
           background: transparent;
           outline: none;
-          font-size: 13.5px;
+          font-size: max(11px, calc(var(--u) * 13.5));
           font-family: inherit;
           color: #0f172a;
         }
@@ -405,7 +385,7 @@ export const LoginPage: React.FC = () => {
         .nx-icon-btn {
           background: none;
           border: none;
-          padding: 4px;
+          padding: calc(var(--u) * 4);
           cursor: pointer;
           color: #64748b;
           display: flex;
@@ -423,22 +403,22 @@ export const LoginPage: React.FC = () => {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          font-size: 12px;
+          font-size: max(10px, calc(var(--u) * 12));
           color: #475569;
-          margin-bottom: 15px;
+          margin-bottom: calc(var(--u) * 15);
         }
 
         .nx-remember-label {
           display: flex;
           align-items: center;
-          gap: 7px;
+          gap: calc(var(--u) * 7);
           cursor: pointer;
           user-select: none;
         }
 
         .nx-checkbox {
-          width: 16px;
-          height: 16px;
+          width: calc(var(--u) * 16);
+          height: calc(var(--u) * 16);
           accent-color: #0d7a46;
           cursor: pointer;
         }
@@ -459,20 +439,20 @@ export const LoginPage: React.FC = () => {
         /* Primary Green Button */
         .nx-main-btn {
           width: 100%;
-          height: 46px;
+          height: calc(var(--u) * 46);
           background: #0d7a46;
           border: none;
           outline: none;
-          border-radius: 12px;
+          border-radius: calc(var(--u) * 12);
           color: #ffffff;
-          font-size: 14px;
+          font-size: max(11px, calc(var(--u) * 14));
           font-weight: 600;
           font-family: inherit;
           cursor: pointer;
           display: flex;
           align-items: center;
           justify-content: center;
-          gap: 8px;
+          gap: calc(var(--u) * 8);
           transition: all 0.2s ease;
           box-shadow: 0 4px 14px rgba(13, 122, 70, 0.35);
         }
@@ -497,27 +477,27 @@ export const LoginPage: React.FC = () => {
           width: 100%;
           display: flex;
           align-items: center;
-          margin: 12px 0;
+          margin: calc(var(--u) * 12) 0;
           color: #94a3b8;
-          font-size: 11.5px;
+          font-size: max(10px, calc(var(--u) * 11.5));
         }
 
         .nx-or-divider::before,
         .nx-or-divider::after {
           content: '';
           flex: 1;
-          height: 1px;
+          height: calc(var(--u) * 1);
           background: #e2e8f0;
         }
 
         .nx-or-divider span {
-          padding: 0 10px;
+          padding: 0 calc(var(--u) * 10);
         }
 
         /* Card Footer */
         .nx-card-footer-text {
-          margin-top: 16px;
-          font-size: 11.5px;
+          margin-top: calc(var(--u) * 16);
+          font-size: max(10px, calc(var(--u) * 11.5));
           color: #64748b;
           text-align: center;
         }
@@ -535,13 +515,23 @@ export const LoginPage: React.FC = () => {
         /* Bottom Industry Tags in Right Panel */
         .nx-bottom-industries {
           position: absolute;
-          bottom: 16px;
-          font-size: 10px;
+          bottom: calc(var(--u) * 16);
+          font-size: max(10px, calc(var(--u) * 10));
           letter-spacing: 0.14em;
           color: rgba(255, 255, 255, 0.45);
           font-weight: 600;
           text-align: center;
           text-transform: uppercase;
+        }
+
+        /* Short laptop screens (for example 1366x768 at 125% scaling): drop the least important text first */
+        @media (max-height: 700px) {
+          .nx-hero-subtext { display: none; }
+          .nx-features-list { gap: 8px; }
+          .nx-hero-brand-logo { margin-bottom: 12px; }
+        }
+        @media (max-height: 560px) {
+          .nx-features-list { display: none; }
         }
 
         /* Responsive Layout */
@@ -554,17 +544,17 @@ export const LoginPage: React.FC = () => {
           }
           .nx-left-content {
             height: auto;
-            padding: 32px 24px;
+            padding: calc(var(--u) * 32) calc(var(--u) * 24);
           }
           .nx-right-content {
             width: 100%;
             height: auto;
-            padding: 32px 20px;
+            padding: calc(var(--u) * 32) calc(var(--u) * 20);
           }
           .nx-bottom-industries {
             position: relative;
             bottom: auto;
-            margin-top: 20px;
+            margin-top: calc(var(--u) * 20);
           }
         }
       `}</style>

@@ -30,6 +30,7 @@ public class ProductDto
     public string? Description { get; set; }
     public decimal Price { get; set; }
     public decimal? CostPrice { get; set; }
+    public decimal DiscountPercent { get; set; }
     public string? Barcode { get; set; }
 
     private string? _imagePath;
@@ -83,6 +84,7 @@ public class CreateProductRequest
     public string? Description { get; set; }
     public decimal Price { get; set; }
     public decimal? CostPrice { get; set; }
+    public decimal DiscountPercent { get; set; }
     public string? Barcode { get; set; }              // null = no barcode, manual entry
 
     private string? _imagePath;
@@ -130,6 +132,7 @@ public class UpdateProductRequest
     public string? Description { get; set; }
     public decimal Price { get; set; }
     public decimal? CostPrice { get; set; }
+    public decimal DiscountPercent { get; set; }
     public string? Barcode { get; set; }
 
     private string? _imagePath;

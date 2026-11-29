@@ -1,3 +1,5 @@
+using CakeShop.API.Security;
+using Microsoft.AspNetCore.Authorization;
 using CakeShop.Application.Interfaces;
 using System.Security.Claims;
 using CakeShop.Application.DTOs;
@@ -30,6 +32,7 @@ public class ShopsController : ControllerBase
     /// <summary>
     /// Updates current branch details or receipt footer
     /// </summary>
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpPut("current")]
     public async Task<IActionResult> UpdateCurrent([FromBody] UpdateShopRequest request)
     {

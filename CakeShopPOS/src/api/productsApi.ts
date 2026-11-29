@@ -16,6 +16,7 @@ export interface ProductDto {
   description?: string
   price: number
   costPrice?: number
+  discountPercent?: number
   cost_price?: number
   barcode?: string
   unit: string
@@ -43,6 +44,7 @@ export interface CreateProductRequest {
   description?: string
   price: number
   costPrice?: number
+  discountPercent?: number
   cost_price?: number
   barcode?: string
   unit: string
@@ -61,6 +63,7 @@ export interface UpdateProductRequest {
   description?: string
   price: number
   costPrice?: number
+  discountPercent?: number
   barcode?: string
   unit: string
   trackInventory: boolean

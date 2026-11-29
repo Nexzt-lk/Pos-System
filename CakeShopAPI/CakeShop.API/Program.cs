@@ -44,6 +44,7 @@ builder.Services.AddHostedService<ScheduledSyncService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddSingleton(new BusinessTime(builder.Configuration["Shop:TimeZone"] ?? "Asia/Colombo"));
+builder.Services.AddSingleton(builder.Configuration.GetSection("Sales").Get<SaleRules>() ?? new SaleRules());
 builder.Services.AddScoped<ISaleUnitOfWorkFactory, SaleUnitOfWorkFactory>();
 builder.Services.AddScoped<IPaymentProcessor, CashPaymentProcessor>();
 builder.Services.AddScoped<IPaymentProcessor, CardPaymentProcessor>();

@@ -9,6 +9,7 @@ import { SyncIndicator } from './SyncIndicator'
 import { StockNotificationBell } from './StockNotificationBell'
 import { LowStockAlertModal } from './LowStockAlertModal'
 import { shopsApi } from '../api/shopsApi'
+import { canOpenTab } from '../lib/permissions'
 import dayjs from 'dayjs'
 
 import nexztLogo from '../assets/nexzt-logo.png'
@@ -36,33 +37,26 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
     return () => clearInterval(t)
   }, [])
 
-  // Auto-fetch latest shop info from DB on mount
-  // ⚠️ IMPORTANT: Do NOT override Poojapitiya branch if the logged-in user belongs to Branch 2.
-  //    This prevents the layout from resetting back to Katugastota after branch 2 login.
+  // Each account belongs to exactly one shop, fixed by the server session. Load that shop's details once
+  // per login so the header, receipts and vouchers always show the shop the sales are recorded in.
   useEffect(() => {
-    // If user is already in Poojapitiya context, skip the DB auto-load
-    const userShopId = currentUser?.shop_id || (currentUser as any)?.shopId || currentShop?.id
-    const isPooja = userShopId === 'b0000000-0000-0000-0000-000000000002' || currentShop?.id === 'b0000000-0000-0000-0000-000000000002'
-    if (isPooja) return
-
+    if (!currentUser) return
     shopsApi.getCurrent().then((shop) => {
-      if (shop && shop.id) {
-        // Only apply if this isn't overriding a Poojapitiya session
-        if (shop.id === 'b0000000-0000-0000-0000-000000000002' || currentShop?.id === 'b0000000-0000-0000-0000-000000000002') return
-        setShop({
-          id: shop.id,
-          tenant_id: 'a0000000-0000-0000-0000-000000000001',
-          name: shop.name || 'Wasana Cake - Katugastota',
-          branch_code: shop.branchCode || 'B1',
-          shop_code: shop.shopCode,
-          address: shop.address || 'Horana Wasana Bakers Galagedara Road Katugastota',
-          phone: shop.phone || '071-1172201',
-          currency: shop.currency || 'LKR',
-          is_active: true
-        })
-      }
+      if (!shop?.id) return
+      const fallback = useAppStore.getState().currentShop
+      setShop({
+        id: shop.id,
+        tenant_id: fallback?.tenant_id || '',
+        name: shop.name || fallback?.name || '',
+        branch_code: shop.branchCode || fallback?.branch_code || '',
+        shop_code: shop.shopCode,
+        address: shop.address || fallback?.address || '',
+        phone: shop.phone || fallback?.phone || '',
+        currency: shop.currency || fallback?.currency || 'LKR',
+        is_active: true
+      })
     }).catch(() => {})
-  }, [setShop, currentUser?.id, currentShop?.id])
+  }, [setShop, currentUser?.id])
 
   // Auto-fetch stock alerts on login / mount and poll every 30 seconds
   useEffect(() => {
@@ -87,50 +81,21 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
   }, [currentUser?.id, currentShop?.id])
 
   const allNavItems = [
-    { id: 'pos', label: 'Counter POS', icon: ShoppingCart, roles: ['owner', 'admin', 'manager', 'cashier', 'staff'] },
-    { id: 'products', label: 'Products', icon: Cake, roles: ['owner', 'admin', 'manager', 'cashier', 'staff'] },
-    { id: 'inventory', label: 'Inventory', icon: Package, roles: ['owner', 'admin', 'manager', 'cashier'] },
-    { id: 'orders', label: 'Daily Orders', icon: ReceiptText, roles: ['owner', 'admin', 'manager', 'cashier', 'staff'] },
-    { id: 'expenses', label: 'Expenses', icon: Receipt, roles: ['owner', 'admin', 'manager', 'cashier'] },
-    { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['owner', 'admin', 'manager'] },
-    { id: 'users', label: 'User Management', icon: Users, roles: ['owner'] },
-    { id: 'settings', label: 'Settings', icon: Settings, roles: ['owner', 'admin'] },
+    { id: 'pos', label: 'Counter POS', icon: ShoppingCart },
+    { id: 'products', label: 'Products', icon: Cake },
+    { id: 'inventory', label: 'Inventory', icon: Package },
+    { id: 'orders', label: 'Daily Orders', icon: ReceiptText },
+    { id: 'expenses', label: 'Expenses', icon: Receipt },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
+    { id: 'users', label: 'User Management', icon: Users },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ]
 
   const userRole = currentUser?.role || 'cashier'
-  const navItems = allNavItems.filter((item) => item.roles.includes(userRole))
-
-  const toggleBranch = () => {
-    if (currentShop?.branch_code === 'B1' || currentShop?.id === 'b0000000-0000-0000-0000-000000000001') {
-      setShop({
-        id: 'b0000000-0000-0000-0000-000000000002',
-        tenant_id: 'a0000000-0000-0000-0000-000000000001',
-        name: 'Wasana Cake - Poojapitiya',
-        branch_code: 'B2',
-        address: 'Wasana Cake, Poojapitiya Road, Poojapitiya',
-        phone: '071-1172201',
-        email: 'poojapitiya@wasanacake.com',
-        currency: 'LKR',
-        is_active: true
-      })
-    } else {
-      setShop({
-        id: 'b0000000-0000-0000-0000-000000000001',
-        tenant_id: 'a0000000-0000-0000-0000-000000000001',
-        name: 'Wasana Cake - Katugastota',
-        branch_code: 'B1',
-        address: 'Horana Wasana Bakers Galagedara Road Katugastota',
-        phone: '071-1172201',
-        email: 'wasana@cakes.lk',
-        currency: 'LKR',
-        is_active: true
-      })
-    }
-  }
+  const navItems = allNavItems.filter((item) => canOpenTab(userRole, item.id))
 
   const roleLabels: Record<string, { label: string; bg: string }> = {
     owner: { label: 'Owner', bg: '#16a34a' },
-    admin: { label: 'Admin', bg: '#16a34a' },
     manager: { label: 'Manager', bg: '#0f172a' },
     cashier: { label: 'Cashier', bg: '#475569' },
     staff: { label: 'Staff', bg: '#64748b' }
@@ -254,9 +219,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
         {/* Topbar */}
         <header className="topbar">
           <div className="topbar-left">
-            <button className="branch-pill" onClick={toggleBranch} title="Click to switch branch">
+            <div className="branch-pill" title="Your shop">
               <Store size={14} style={{ color: '#16a34a' }} />
-              <span>{currentShop?.name || 'Kandy Branch'}</span>
+              <span>{currentShop?.name || 'Shop'}</span>
               <span style={{
                 background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
                 color: 'white',
@@ -269,7 +234,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
               }}>
                 {currentShop?.branch_code || 'B1'}
               </span>
-            </button>
+            </div>
             <div className="terminal-pill">
               <span style={{
                 width: 7,

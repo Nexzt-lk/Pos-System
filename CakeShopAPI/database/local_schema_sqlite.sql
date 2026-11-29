@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS products (
     description     TEXT,
     price           REAL NOT NULL,
     cost_price      REAL,
+    discount_percent TEXT NOT NULL DEFAULT '0',  -- owner's allowed discount; cashiers may give at most this
     barcode         TEXT,                   -- NULL if manually-entered item with no barcode
     image_path      TEXT,
     unit            TEXT DEFAULT 'pcs',
@@ -103,6 +104,7 @@ CREATE TABLE IF NOT EXISTS inventory (
     quantity      REAL NOT NULL DEFAULT 0,
     min_quantity  REAL DEFAULT 5,
     updated_at    TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    sync_status   TEXT DEFAULT 'pending',
 
     UNIQUE(product_id)
 );

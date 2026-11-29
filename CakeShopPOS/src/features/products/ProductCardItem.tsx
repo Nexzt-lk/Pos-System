@@ -16,12 +16,15 @@ import { getProductImageSrc } from '../../lib/imageHelper'
 
 interface ProductCardItemProps {
   product: Product
+  // False for roles the API does not let change the catalog: the card is view-only.
+  canEdit: boolean
   onEdit: (product: Product) => void
   onDelete: (product: Product) => void
 }
 
 export const ProductCardItem: React.FC<ProductCardItemProps> = ({
   product,
+  canEdit,
   onEdit,
   onDelete
 }) => {
@@ -57,12 +60,12 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
           : '0 1px 3px rgba(0, 0, 0, 0.03)',
         transform: isHovered ? 'translateY(-3px)' : 'translateY(0)',
         transition: 'all 0.22s cubic-bezier(0.4, 0, 0.2, 1)',
-        cursor: 'pointer',
+        cursor: canEdit ? 'pointer' : 'default',
         position: 'relative'
       }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      onClick={() => onEdit(product)}
+      onClick={canEdit ? () => onEdit(product) : undefined}
     >
       {/* ── Image & Top Badges ── */}
       <div
@@ -392,7 +395,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
       </div>
 
       {/* ── Actions Bar ── */}
-      <div
+      {canEdit && <div
         style={{
           padding: '10px 14px',
           borderTop: '1px solid #f1f5f9',
@@ -474,7 +477,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
             <Trash2 size={14} />
           </button>
         </Popconfirm>
-      </div>
+      </div>}
     </div>
   )
 }

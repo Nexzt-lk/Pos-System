@@ -1,3 +1,5 @@
+using CakeShop.API.Security;
+using Microsoft.AspNetCore.Authorization;
 using CakeShop.Application.Interfaces;
 
 using CakeShop.Application.DTOs;
@@ -27,6 +29,7 @@ public class ProductsController : ControllerBase
 
     // Handles both barcode-scanned and manually-entered products.
     // Leave "barcode" empty/null in the request body for manual-entry items.
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpPost]
     public async Task<ActionResult<ProductDto>> Create([FromBody] CreateProductRequest request)
     {
@@ -41,6 +44,7 @@ public class ProductsController : ControllerBase
         }
     }
 
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, [FromBody] UpdateProductRequest request)
     {
@@ -55,6 +59,7 @@ public class ProductsController : ControllerBase
         }
     }
 
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id)
     {

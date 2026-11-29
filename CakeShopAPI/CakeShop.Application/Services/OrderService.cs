@@ -9,10 +9,12 @@ public class OrderService : IOrderService
     private readonly IOrderRepository _orders;
     private readonly ISaleUnitOfWorkFactory _transactions;
     private readonly IReadOnlyDictionary<string, IPaymentProcessor> _payments;
-    public OrderService(IOrderRepository orders, ISaleUnitOfWorkFactory transactions, IEnumerable<IPaymentProcessor> payments)
+    private readonly SaleRules _rules;
+    public OrderService(IOrderRepository orders, ISaleUnitOfWorkFactory transactions, IEnumerable<IPaymentProcessor> payments, SaleRules rules)
     {
         _orders = orders;
         _transactions = transactions;
+        _rules = rules;
         _payments = payments.ToDictionary(p => p.Method, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -35,10 +37,10 @@ public class OrderService : IOrderService
         foreach (var line in request.Items)
         {
             var product = await sale.GetProductAsync(line.ProductId) ?? throw new NotFoundException("Product not found.");
-            order.Items.Add(SalePricing.Line(order, product, line));
+            order.Items.Add(SalePricing.Line(order, product, line, request.CashierRole));
             if (product.TrackInventory) tracked.Add(product.Id);
         }
-        SalePricing.Total(order, request);
+        SalePricing.Total(order, request, _rules);
         if (request.PaymentMethod == null || !_payments.TryGetValue(request.PaymentMethod, out var processor))
             throw new DomainException("Unsupported payment method.");
         order.Payments.Add(processor.Prepare(order, request));

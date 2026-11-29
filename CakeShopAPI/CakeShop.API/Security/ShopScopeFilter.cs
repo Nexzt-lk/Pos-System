@@ -16,11 +16,9 @@ public class ShopScopeFilter : IAsyncActionFilter
   var p = c.HttpContext.User; var shop = p.FindFirstValue("shop");
   if (p.Identity?.IsAuthenticated != true) { c.Result = new UnauthorizedResult(); return; }
   if (string.IsNullOrEmpty(shop)) { c.Result = new ForbidResult(); return; }
-  bool owner = p.IsInRole("owner"), manager = owner || p.IsInRole("manager");
-  bool write = c.HttpContext.Request.Method != "GET";
-  if (((controller is "Backup" or "Sync" || controller is "Categories" or "Suppliers" && write) && !owner) || ((controller is "Reports" or "Expenses" or "Suppliers" || controller == "Inventory" && action != "GetLowStock" || controller == "Auth" && action != "Logout" || controller is "Products" or "Shops" && write) && !manager)) { c.Result = new ForbidResult(); return; }
-  if (controller == "CashSessions" && action is "GetByDate" or "GetRecent" && !manager) { c.Result = new ForbidResult(); return; }
-  if (controller == "Auth" && action is "GetUsers" or "CreateUser" or "DeleteUser" && !owner) { c.Result = new ForbidResult(); return; }
+  // Which role may call which route is declared on the controllers with [Authorize(Policy = ...)]
+  // (see ApiSecurity). This filter only keeps every request inside the signed-in account's shop.
+  bool owner = p.IsInRole("owner");
   using var conn = factory.CreateConnection();
   bool Belongs(string table, string id, string column = "id") {
    using var cmd = conn.CreateCommand(); cmd.CommandText = $"SELECT COUNT(*) FROM {table} WHERE {column}=$id AND shop_id=$shop";
@@ -51,6 +49,7 @@ public class ShopScopeFilter : IAsyncActionFilter
    if(arg is RecordStockMovementRequest m) { if(!Belongs("products",m.ProductId)) { c.Result = new NotFoundResult(); return; } m.DoneBy=p.FindFirstValue(ClaimTypes.NameIdentifier); }
    if(arg is CreateSaleRequest sale) {
     sale.CashierId=p.FindFirstValue(ClaimTypes.NameIdentifier);
+    sale.CashierRole=p.FindFirstValue(ClaimTypes.Role);
     CakeShop.Application.Services.SaleValidator.Validate(sale);
     if(sale.Items.Any(i=>!Belongs("products",i.ProductId))) { c.Result = new NotFoundResult(); return; }
     var key=CakeShop.Application.Services.SaleValidator.ResolveKey(sale, c.HttpContext.Request.Headers["Idempotency-Key"].FirstOrDefault());

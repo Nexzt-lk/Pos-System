@@ -198,7 +198,14 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
             </div>
 
             {/* 💰 Subtotal */}
-            <span className="cart-item-subtotal">{formatCurrency(item.subtotal)}</span>
+            <span className="cart-item-subtotal" style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.2 }}>
+              {formatCurrency(item.subtotal)}
+              {item.discount > 0 && !item.priced_by_amount && (
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#16a34a' }}>
+                  {item.discount_percent ? `${item.discount_percent}% off ` : ''}-{formatCurrency(item.discount)}
+                </span>
+              )}
+            </span>
           </div>
         </div>
       </div>

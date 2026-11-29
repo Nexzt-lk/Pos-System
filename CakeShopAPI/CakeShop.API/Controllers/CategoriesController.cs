@@ -1,3 +1,5 @@
+using CakeShop.API.Security;
+using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using CakeShop.Application.Interfaces;
 using CakeShop.Application.Services;
@@ -17,6 +19,7 @@ public class CategoriesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll() => Ok(await _service.GetAllAsync(User.FindFirstValue("shop")!));
 
+    [Authorize(Policy = ApiSecurity.OwnerOnly)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCategoryRequest request)
     {
@@ -31,6 +34,7 @@ public class CategoriesController : ControllerBase
         }
     }
 
+    [Authorize(Policy = ApiSecurity.OwnerOnly)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id)
     {

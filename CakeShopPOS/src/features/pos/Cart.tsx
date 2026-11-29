@@ -3,6 +3,8 @@ import { Trash2, CreditCard, ShoppingCart, Percent, Tag, ArrowRight, AlertTriang
 import { useCartStore } from '../../store/cartStore'
 import { CartItem } from './CartItem'
 import { formatCurrency } from '../../lib/formatters'
+import { canGiveAnyDiscount } from '../../lib/permissions'
+import { useAppStore } from '../../store/appStore'
 
 import { CartItem as CartItemType } from '../../store/cartStore'
 
@@ -23,6 +25,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
   const getItemCount = useCartStore((s) => s.getItemCount)
   const discountValue = useCartStore((s) => s.discountValue)
   const discountType = useCartStore((s) => s.discountType)
+  const canDiscountOrder = canGiveAnyDiscount(useAppStore((s) => s.currentUser?.role))
 
   const subtotal = getSubtotal()
   const discount = getDiscountAmount()
@@ -132,7 +135,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
         </div>
 
         {/* Action Buttons */}
-        <div style={{ display: 'flex', gap: 8 }}>
+        {canDiscountOrder && <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
             className="discount-btn"
@@ -157,7 +160,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
             <Percent size={14} />
             <span>{discountValue > 0 ? 'Edit Discount' : 'Discount'}</span>
           </button>
-        </div>
+        </div>}
 
         {hasStockViolations && (
           <div

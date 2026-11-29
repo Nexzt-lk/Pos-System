@@ -205,6 +205,30 @@ export function ProductEditorDialog({ categories, saving, isSaving, isModalOpen,
             </Form.Item>
           </div>
 
+          {/* Owner discount: applied automatically at the counter; cashiers cannot give more */}
+          <Form.Item
+            name="discount_percent"
+            label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Discount % (applied at the counter, 0 = none)</span>}
+            extra={<span style={{ fontSize: 12 }}>Cashiers can give this discount and no more. Only the owner can change it.</span>}
+            rules={[{
+              validator: (_, val) => (val === undefined || val === null || val === '' || (Number(val) >= 0 && Number(val) <= 100))
+                ? Promise.resolve()
+                : Promise.reject(new Error('Discount must be between 0 and 100%'))
+            }]}
+            style={{ marginBottom: 12 }}
+          >
+            <InputNumber<number>
+              min={0}
+              max={100}
+              step={5}
+              precision={2}
+              addonAfter="%"
+              placeholder="e.g. 10"
+              size="large"
+              style={{ width: '100%', borderRadius: 8 }}
+            />
+          </Form.Item>
+
           {/* Barcode & Auto Code */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 14 }}>
             <Form.Item

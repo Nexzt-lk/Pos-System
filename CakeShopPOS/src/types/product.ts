@@ -32,6 +32,7 @@ export interface Product {
   price: number // LKR selling price
   cost_price?: number // LKR cost price for profit reports
   costPrice?: number
+  discount_percent?: number // owner's discount in percent; applied automatically at the counter
   barcode?: string
   image_path?: string // Relative AppData path or URL
   imagePath?: string
@@ -69,6 +70,7 @@ export function normalizeProduct(raw: any, shopId: string = 'default'): Product 
     price: Number(raw.price) || 0,
     cost_price: raw.cost_price !== undefined ? Number(raw.cost_price) : (raw.costPrice !== undefined ? Number(raw.costPrice) : undefined),
     costPrice: raw.costPrice !== undefined ? Number(raw.costPrice) : (raw.cost_price !== undefined ? Number(raw.cost_price) : undefined),
+    discount_percent: Number(raw.discount_percent ?? raw.discountPercent ?? 0) || 0,
     barcode: raw.barcode || '',
     image_path: raw.image_path || raw.imagePath || '',
     imagePath: raw.imagePath || raw.image_path || '',

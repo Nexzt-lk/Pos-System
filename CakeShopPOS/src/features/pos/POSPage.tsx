@@ -11,6 +11,7 @@ import { KeyboardShortcutsModal } from './KeyboardShortcutsModal'
 import { Product } from '../../types/product'
 import { useCartStore, CartItem as CartItemType } from '../../store/cartStore'
 import { useAppStore } from '../../store/appStore'
+import { canGiveAnyDiscount } from '../../lib/permissions'
 import { message } from 'antd'
 
 export const POSPage: React.FC = () => {
@@ -94,7 +95,9 @@ export const POSPage: React.FC = () => {
       // F3 or Ctrl+D or Alt+D: Discount
       else if (e.key === 'F3' || (e.ctrlKey && (e.key === 'd' || e.key === 'D')) || (e.altKey && (e.key === 'd' || e.key === 'D'))) {
         e.preventDefault()
-        if (cartItems.length > 0) {
+        if (!canGiveAnyDiscount(useAppStore.getState().currentUser?.role)) {
+          message.info('Product discounts are applied automatically. Only the owner can add an order discount.')
+        } else if (cartItems.length > 0) {
           setIsDiscountOpen(true)
         } else {
           message.warning('Please add items to cart before applying discount.')

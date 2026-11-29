@@ -3,7 +3,6 @@ Button,
 DatePicker,
 Input,
 Popconfirm,
-Select,
 Space,
 Tooltip
 } from 'antd'
@@ -32,7 +31,7 @@ import { EditExpenseDialog } from './EditExpenseDialog'
 import type { useExpensesPage } from './useExpensesPage'
 
 export function ExpensesView(props: ReturnType<typeof useExpensesPage>) {
-  const { RangePicker, EXPENSE_CATEGORIES, currentShop, currentUser, expenses, isLoading, isAddModalOpen, setIsAddModalOpen, editingExpense, setEditingExpense, isPrintingVoucher, addForm, editForm, dateMode, selectedDate, setSelectedDate, selectedRange, setSelectedRange, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, selectedBranchId, setSelectedBranchId, loadExpenses, categoryCounts, filtered, totalPeriodAmount, todayDrawerAmount, avgExpense, topCategory, getCategoryDef, handlePrevDay, handleNextDay, handleSetToday, handleSetYesterday, handleSetThisMonth, handleSetAllTime, handlePrintVoucher, handleAdd, handleEdit, openEditModal, handleDelete, handleExportCSV } = props
+  const { RangePicker, EXPENSE_CATEGORIES, currentShop, currentUser, expenses, isLoading, isAddModalOpen, setIsAddModalOpen, editingExpense, setEditingExpense, isPrintingVoucher, addForm, editForm, dateMode, selectedDate, setSelectedDate, selectedRange, setSelectedRange, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, loadExpenses, categoryCounts, filtered, totalPeriodAmount, todayDrawerAmount, avgExpense, topCategory, getCategoryDef, handlePrevDay, handleNextDay, handleSetToday, handleSetYesterday, handleSetThisMonth, handleSetAllTime, handlePrintVoucher, handleAdd, handleEdit, openEditModal, handleDelete, handleExportCSV } = props
   return (
     <div
       className="page-container"
@@ -507,19 +506,8 @@ export function ExpensesView(props: ReturnType<typeof useExpensesPage>) {
           </Button>
         </div>
 
-        {/* Right: Search Input & Branch Filter */}
+        {/* Right: Search Input */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Select
-            value={selectedBranchId}
-            onChange={setSelectedBranchId}
-            size="middle"
-            style={{ width: 190 }}
-            options={[
-              { value: 'all', label: 'All Branches' },
-              { value: 'b0000000-0000-0000-0000-000000000001', label: 'Katugastota (B1)' },
-              { value: 'b0000000-0000-0000-0000-000000000002', label: 'Poojapitiya (B2)' }
-            ]}
-          />
           <div style={{ width: 240 }}>
             <Input
               prefix={<Search size={15} style={{ color: 'var(--text-muted)', marginRight: 6 }} />}

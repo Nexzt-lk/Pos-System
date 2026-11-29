@@ -16,6 +16,9 @@ public class CreateSaleRequest
     public string? IdempotencyKey { get; set; }
     public string? LocalId { get; set; }
     public string? CashierId { get; set; }
+    // Set by the server from the signed-in account; never read from the request body.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? CashierRole { get; set; }
     public string? ShopId { get; set; }
 
     public string TerminalId { get; set; } = "T1";

@@ -156,7 +156,6 @@ export function useExpensesPage() {
   ])
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL')
   const [searchQuery, setSearchQuery] = useState<string>('')
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('all')
 
   // ─── Data Loading ───────────────────────────────────────────────────────────
 
@@ -181,13 +180,6 @@ export function useExpensesPage() {
   const filtered = useMemo(() => {
     let result = expenses
 
-    if (selectedBranchId !== 'all') {
-      result = result.filter((e) => {
-        const sid = e.shopId || e.shop_id || 'b0000000-0000-0000-0000-000000000001'
-        return sid === selectedBranchId
-      })
-    }
-
     if (selectedCategory !== 'ALL') {
       result = result.filter(
         (e) => (e.category || 'Other').toLowerCase() === selectedCategory.toLowerCase()
@@ -206,7 +198,7 @@ export function useExpensesPage() {
     }
 
     return result
-  }, [expenses, selectedCategory, searchQuery, selectedBranchId])
+  }, [expenses, selectedCategory, searchQuery])
 
   // ─── Metrics Calculation ────────────────────────────────────────────────────
 
@@ -440,5 +432,5 @@ export function useExpensesPage() {
 
   // ─── Render View ────────────────────────────────────────────────────────────
 
-  return { RangePicker, EXPENSE_CATEGORIES, currentShop, currentUser, expenses, isLoading, isAddModalOpen, setIsAddModalOpen, editingExpense, setEditingExpense, isPrintingVoucher, addForm, editForm, dateMode, selectedDate, setSelectedDate, selectedRange, setSelectedRange, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, selectedBranchId, setSelectedBranchId, loadExpenses, categoryCounts, filtered, totalPeriodAmount, todayDrawerAmount, avgExpense, topCategory, getCategoryDef, handlePrevDay, handleNextDay, handleSetToday, handleSetYesterday, handleSetThisMonth, handleSetAllTime, handlePrintVoucher, handleAdd, handleEdit, openEditModal, handleDelete, handleExportCSV }
+  return { RangePicker, EXPENSE_CATEGORIES, currentShop, currentUser, expenses, isLoading, isAddModalOpen, setIsAddModalOpen, editingExpense, setEditingExpense, isPrintingVoucher, addForm, editForm, dateMode, selectedDate, setSelectedDate, selectedRange, setSelectedRange, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, loadExpenses, categoryCounts, filtered, totalPeriodAmount, todayDrawerAmount, avgExpense, topCategory, getCategoryDef, handlePrevDay, handleNextDay, handleSetToday, handleSetYesterday, handleSetThisMonth, handleSetAllTime, handlePrintVoucher, handleAdd, handleEdit, openEditModal, handleDelete, handleExportCSV }
 }

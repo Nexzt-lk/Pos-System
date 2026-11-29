@@ -46,7 +46,6 @@ export const OrdersPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(false)
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [paymentFilter, setPaymentFilter] = useState<string>('all')
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('all')
 
   // Modal / Receipt preview state
   const [selectedOrder, setSelectedOrder] = useState<OrderDto | null>(null)
@@ -54,7 +53,7 @@ export const OrdersPage: React.FC = () => {
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState<boolean>(false)
 
   // Fetch orders for the chosen date
-  const loadOrdersForDate = async (targetDate: Dayjs, _branchId: string = selectedBranchId) => {
+  const loadOrdersForDate = async (targetDate: Dayjs) => {
     setLoading(true)
     try {
       const fromStr = targetDate.startOf('day').toISOString()
@@ -88,10 +87,10 @@ export const OrdersPage: React.FC = () => {
     }
   }
 
-  // Load when selectedDate or selectedBranchId changes
+  // Load when selectedDate changes. The server returns only the logged-in shop's orders.
   useEffect(() => {
-    loadOrdersForDate(selectedDate, selectedBranchId)
-  }, [selectedDate, selectedBranchId])
+    loadOrdersForDate(selectedDate)
+  }, [selectedDate])
 
   // Listen to POS order completion events to automatically update in real-time
   useEffect(() => {
@@ -120,12 +119,6 @@ export const OrdersPage: React.FC = () => {
   // Filtered orders list based on search and payment method
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      // Branch filter
-      if (selectedBranchId !== 'all') {
-        const orderShopId = (order as any).shopId || (order as any).shop_id || 'b0000000-0000-0000-0000-000000000001'
-        if (orderShopId !== selectedBranchId) return false
-      }
-
       // Payment filter
       if (paymentFilter !== 'all') {
         const primaryPayment = order.payments?.[0]?.method?.toUpperCase() || 'CASH'
@@ -948,18 +941,6 @@ export const OrdersPage: React.FC = () => {
               { value: 'all', label: 'All Payments' },
               { value: 'cash', label: 'Cash Only' },
               { value: 'card', label: 'Card Only' }
-            ]}
-          />
-
-          <Select
-            value={selectedBranchId}
-            onChange={setSelectedBranchId}
-            size="large"
-            style={{ width: 210 }}
-            options={[
-              { value: 'all', label: 'All Branches' },
-              { value: 'b0000000-0000-0000-0000-000000000001', label: 'Katugastota (B1)' },
-              { value: 'b0000000-0000-0000-0000-000000000002', label: 'Poojapitiya (B2)' }
             ]}
           />
         </div>

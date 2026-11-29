@@ -1,3 +1,5 @@
+using CakeShop.API.Security;
+using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using CakeShop.Application.DTOs;
 using CakeShop.Application.Interfaces;
@@ -16,10 +18,12 @@ public class CashSessionsController(ICashSessionService service, IUserRepository
     public async Task<IActionResult> GetToday([FromQuery] string? terminalId) =>
         Ok(await service.GetTodayAsync(Shop, terminalId));
 
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpGet("by-date")]
     public async Task<IActionResult> GetByDate([FromQuery] string date, [FromQuery] string? terminalId) =>
         Ok(await service.GetByDateAsync(Shop, date, terminalId));
 
+    [Authorize(Policy = ApiSecurity.ManagerOrOwner)]
     [HttpGet("recent")]
     public async Task<IActionResult> GetRecent([FromQuery] int? limit) =>
         Ok(await service.GetRecentAsync(Shop, limit));

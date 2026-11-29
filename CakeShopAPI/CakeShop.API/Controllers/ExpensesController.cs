@@ -1,3 +1,5 @@
+using CakeShop.API.Security;
+using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using CakeShop.Application.Interfaces;
 
@@ -8,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace CakeShop.API.Controllers;
 
 [ApiController]
+[Authorize(Policy = ApiSecurity.ManagerOrOwner)]
 [Route("api/[controller]")]
 public class ExpensesController : ControllerBase
 {

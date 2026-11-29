@@ -13,6 +13,7 @@ import { SettingsPage } from './features/settings/SettingsPage'
 import { cashSessionsApi } from './api/cashSessionsApi'
 import { OpeningFloatModal } from './components/OpeningFloatModal'
 import { useAppStore } from './store/appStore'
+import { canOpenTab } from './lib/permissions'
 
 import { ShieldAlert } from 'lucide-react'
 
@@ -66,21 +67,8 @@ export const App: React.FC = () => {
     )
   }
 
-  const userRole = currentUser.role || 'cashier'
-
-  // Role Permissions Matrix
-  const rolePermissions: Record<string, string[]> = {
-    owner: ['pos', 'orders', 'products', 'inventory', 'reports', 'expenses', 'users', 'settings'],
-    admin: ['pos', 'orders', 'products', 'inventory', 'reports', 'expenses', 'settings'],
-    manager: ['pos', 'orders', 'products', 'inventory', 'reports', 'expenses'],
-    cashier: ['pos', 'orders', 'products', 'inventory', 'expenses'],
-    staff: ['pos', 'orders', 'products']
-  }
-
-  const allowedTabs = rolePermissions[userRole] || ['pos']
-
   const renderView = () => {
-    if (!allowedTabs.includes(activeTab)) {
+    if (!canOpenTab(currentUser.role, activeTab)) {
       return (
         <div style={{
           display: 'flex',

@@ -19,7 +19,7 @@ import { ProductEditorDialog } from './ProductEditorDialog'
 import type { useProductsPage } from './useProductsPage'
 
 export function ProductsView(props: ReturnType<typeof useProductsPage>) {
-  const { currentShop, products, categories, isLoading, error, loadData, saving, isSaving, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, stockFilter, setStockFilter, sortBy, setSortBy, viewMode, isModalOpen, setIsModalOpen, editingProduct, form, handleOpenModal, handleClearBarcode, handleSaveProduct, handleDeleteProduct, totalCount, inStockCount, lowStockProducts, lowStockCount, outOfStockCount, filteredProducts, categoryCounts } = props
+  const { canEdit, currentShop, products, categories, isLoading, error, loadData, saving, isSaving, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, stockFilter, setStockFilter, sortBy, setSortBy, viewMode, isModalOpen, setIsModalOpen, editingProduct, form, handleOpenModal, handleClearBarcode, handleSaveProduct, handleDeleteProduct, totalCount, inStockCount, lowStockProducts, lowStockCount, outOfStockCount, filteredProducts, categoryCounts } = props
   return (
     <div className="page-container" style={{ padding: '18px 24px', gap: 16 }}>
       {error && <div role="alert" style={{padding:12,color:"#991b1b",background:"#fef2f2"}}>Could not refresh the catalog: {error}. Use Refresh to retry.</div>}
@@ -67,7 +67,7 @@ export function ProductsView(props: ReturnType<typeof useProductsPage>) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, flexWrap: 'nowrap' }}>
           <RefreshButton onClick={loadData} isLoading={isLoading} />
 
-          <button
+          {canEdit && <button
             onClick={() => handleOpenModal()}
             style={{
               height: 38,
@@ -101,7 +101,7 @@ export function ProductsView(props: ReturnType<typeof useProductsPage>) {
           >
             <Plus size={16} strokeWidth={2.5} style={{ flexShrink: 0 }} />
             <span style={{ whiteSpace: 'nowrap' }}>Add New Product</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -374,6 +374,7 @@ export function ProductsView(props: ReturnType<typeof useProductsPage>) {
                 <ProductCardItem
                   key={product.id}
                   product={product}
+                  canEdit={canEdit}
                   onEdit={handleOpenModal}
                   onDelete={handleDeleteProduct}
                 />
@@ -558,7 +559,7 @@ export function ProductsView(props: ReturnType<typeof useProductsPage>) {
 
                         {/* Quick Action */}
                         <td style={{ padding: '12px 18px', textAlign: 'right' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                          {canEdit && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                             <button
                               onClick={() => handleOpenModal(product)}
                               title="Edit Product Details"
@@ -626,7 +627,7 @@ export function ProductsView(props: ReturnType<typeof useProductsPage>) {
                                 <Trash2 size={15} />
                               </button>
                             </Popconfirm>
-                          </div>
+                          </div>}
                         </td>
                       </tr>
                     )

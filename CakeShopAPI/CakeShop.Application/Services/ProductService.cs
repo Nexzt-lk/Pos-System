@@ -47,6 +47,7 @@ public class ProductService : IProductService
                 Description = p.Description,
                 Price = p.Price,
                 CostPrice = p.CostPrice,
+                DiscountPercent = p.DiscountPercent,
                 Barcode = p.Barcode,
                 ImagePath = p.ImagePath,
                 Unit = p.Unit,
@@ -79,6 +80,7 @@ public class ProductService : IProductService
             Description = p.Description,
             Price = p.Price,
             CostPrice = p.CostPrice,
+                DiscountPercent = p.DiscountPercent,
             Barcode = p.Barcode,
             ImagePath = p.ImagePath,
             Unit = p.Unit,
@@ -91,7 +93,7 @@ public class ProductService : IProductService
 
     public async Task<ProductDto> CreateAsync(CreateProductRequest request)
     {
-        ValidateProduct(request.Name, request.Price, request.CostPrice);
+        ValidateProduct(request.Name, request.Price, request.CostPrice, request.DiscountPercent);
         var result=await _operations.SaveAsync(new InventoryOperationRequest {
             OperationId=request.OperationId,ShopId=request.ShopId??"",DoneBy=request.DoneBy,Type="IN",Quantity=request.InitialStock,
             RecordExpense=false,Note="Opening stock on product creation",
@@ -101,11 +103,17 @@ public class ProductService : IProductService
             }
         });
         var product=await _products.GetByIdAsync(result.ProductId) ?? throw new NotFoundException("Saved product is unavailable.");
+        // The stock operation creates the product without a discount; store the owner's discount on it.
+        if (product.DiscountPercent != request.DiscountPercent)
+        {
+            product.DiscountPercent = request.DiscountPercent;
+            await _products.UpdateAsync(product);
+        }
         var stock=await _inventory.GetByProductIdAsync(product.Id);
         var category=product.CategoryId==null?null:await _categories.GetByIdAsync(product.CategoryId);
         return new ProductDto {
             Id=product.Id,ShopId=product.ShopId,CategoryId=product.CategoryId,CategoryName=category?.Name,ItemCode=product.ItemCode,ProductCode=product.ProductCode,
-            Name=product.Name,Description=product.Description,Price=product.Price,CostPrice=product.CostPrice,Barcode=product.Barcode,
+            Name=product.Name,Description=product.Description,Price=product.Price,CostPrice=product.CostPrice,DiscountPercent=product.DiscountPercent,Barcode=product.Barcode,
             ImagePath=product.ImagePath,Unit=product.Unit,TrackInventory=product.TrackInventory,IsActive=product.IsActive,
             CurrentStock=stock?.Quantity??0,IsLowStock=product.TrackInventory && (stock?.IsLowStock??false)
         };
@@ -113,7 +121,7 @@ public class ProductService : IProductService
 
     public async Task UpdateAsync(string id, UpdateProductRequest request)
     {
-        ValidateProduct(request.Name, request.Price, request.CostPrice);
+        ValidateProduct(request.Name, request.Price, request.CostPrice, request.DiscountPercent);
         var product = await _products.GetByIdAsync(id)
             ?? throw new NotFoundException("Product not found.");
 
@@ -126,6 +134,7 @@ public class ProductService : IProductService
         product.Description = request.Description;
         product.Price = request.Price;
         product.CostPrice = request.CostPrice;
+        product.DiscountPercent = request.DiscountPercent;
         product.Barcode = string.IsNullOrWhiteSpace(request.Barcode) ? null : request.Barcode;
         if (request.ImagePath != null)
         {
@@ -142,10 +151,12 @@ public class ProductService : IProductService
 
     // Soft delete — keeps historical order_items referencing this product intact.
     public async Task DeleteAsync(string id) => await _products.DeleteAsync(id);
-    private static void ValidateProduct(string name, decimal price, decimal? cost)
+    private static void ValidateProduct(string name, decimal price, decimal? cost, decimal discountPercent)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 200) throw new DomainException("Product name is required (maximum 200 characters).");
         SaleValidator.Money(price, "Price");
         if (cost.HasValue) SaleValidator.Money(cost.Value, "Cost price");
+        if (discountPercent < 0 || discountPercent > 100 || decimal.Round(discountPercent, 2) != discountPercent)
+            throw new DomainException("Discount must be between 0 and 100 percent, with at most 2 decimal places.");
     }
 }
