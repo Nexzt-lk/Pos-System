@@ -12,7 +12,7 @@ public class ShopScopeFilter : IAsyncActionFilter
  {
   var controller = c.RouteData.Values["controller"]?.ToString();
   var action = c.RouteData.Values["action"]?.ToString();
-  if (controller == "Auth" && (action == "Login" || action == "VerifyPin")) { await next(); return; }
+  if (controller == "Auth" && (action == "Login" || action == "VerifyPin") || controller == "Setup") { await next(); return; }
   var p = c.HttpContext.User; var shop = p.FindFirstValue("shop");
   if (p.Identity?.IsAuthenticated != true) { c.Result = new UnauthorizedResult(); return; }
   if (string.IsNullOrEmpty(shop)) { c.Result = new ForbidResult(); return; }

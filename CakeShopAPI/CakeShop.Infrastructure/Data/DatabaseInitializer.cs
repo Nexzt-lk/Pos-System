@@ -35,7 +35,7 @@ public class DatabaseInitializer
         }
         SeedDefaultShopIfEmpty(connection);
 
-        SeedDefaultUsersIfEmpty(connection);
+        // No accounts are created here: first-run setup creates the owner (SetupService).
         // Default categories are no longer seeded: categories exist only when the owner creates them.
         CakeShop.Infrastructure.Services.AuthSecurity.Migrate(connection);
         MoneyMigration.Apply(connection);
@@ -103,77 +103,8 @@ public class DatabaseInitializer
         using var insertCmd = connection.CreateCommand();
         insertCmd.CommandText = @"
             INSERT INTO shops (id, name, branch_code, address, phone, currency)
-            VALUES ('b0000000-0000-0000-0000-000000000001', 'Rasa Cake House - Kandy Branch', 'B1', 'No. 45, Peradeniya Road, Kandy', '+94 81 223 4567', 'LKR');";
+            VALUES ('b0000000-0000-0000-0000-000000000001', 'My Shop', 'B1', NULL, NULL, 'LKR');";
+        // The owner enters the real name, address and phone in first-run setup (SetupService).
         insertCmd.ExecuteNonQuery();
-    }
-
-    private static void SeedDefaultUsersIfEmpty(SqliteConnection connection)
-    {
-        using var checkCmd = connection.CreateCommand();
-        checkCmd.CommandText = "SELECT COUNT(*) FROM users;";
-        var count = Convert.ToInt32(checkCmd.ExecuteScalar());
-        if (count > 0) return;
-
-        var defaultUsers = new (string Id, string Name, string Email, string Role, string Pin, string Password)[]
-        {
-            ("u0000000-0000-0000-0000-000000000001", "Janaka Ariyarathna (Owner)", "owner@wasanabakes.lk", "owner", "", ""),
-            ("u0000000-0000-0000-0000-000000000002", "Sunil Jayasinghe (Manager)", "manager@wasanabakes.lk", "manager", "", ""),
-            ("u0000000-0000-0000-0000-000000000003", "Cashier 01", "cashier1@wasanabakes.lk", "cashier", "", ""),
-            ("u0000000-0000-0000-0000-000000000004", "Cashier 02", "cashier2@wasanabakes.lk", "cashier", "", "")
-        };
-
-        foreach (var u in defaultUsers)
-        {
-            using var insertCmd = connection.CreateCommand();
-            insertCmd.CommandText = @"
-                INSERT INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active)
-                VALUES ($id, 'b0000000-0000-0000-0000-000000000001', $name, $email, $pin, $pass, $role, 1);";
-            insertCmd.Parameters.AddWithValue("$id", u.Id);
-            insertCmd.Parameters.AddWithValue("$name", u.Name);
-            insertCmd.Parameters.AddWithValue("$email", u.Email);
-            insertCmd.Parameters.AddWithValue("$pin", u.Pin);
-            insertCmd.Parameters.AddWithValue("$pass", u.Password);
-            insertCmd.Parameters.AddWithValue("$role", u.Role);
-            insertCmd.ExecuteNonQuery();
-        }
-    }
-
-    private static void SeedDefaultCategoriesIfEmpty(SqliteConnection connection)
-    {
-        var categories = new (string Name, string Prefix, string Color, string Icon, int SortOrder)[]
-        {
-            ("Cakes & Gateaux", "CAK", "#ec4899", "cake", 1),
-            ("Sweet Items & Desserts", "SWT", "#a855f7", "cookie", 2),
-            ("Biscuits & Cookies", "BIS", "#f59e0b", "cookie", 3),
-            ("Birthday Deco & Party Items", "BDY", "#3b82f6", "party-popper", 4),
-            ("Ice Cream & Frozen Treats", "ICE", "#06b6d4", "ice-cream", 5),
-            ("Pastries & Savories", "PAS", "#e11d48", "croissant", 6),
-            ("Breads & Buns", "BRD", "#d97706", "package", 7),
-            ("Beverages & Coffee", "BEV", "#10b981", "coffee", 8)
-        };
-
-        foreach (var (name, prefix, color, icon, sort) in categories)
-        {
-            using var checkCmd = connection.CreateCommand();
-            checkCmd.CommandText = "SELECT COUNT(*) FROM categories WHERE code_prefix = $prefix OR name = $name;";
-            checkCmd.Parameters.AddWithValue("$prefix", prefix);
-            checkCmd.Parameters.AddWithValue("$name", name);
-            var exists = Convert.ToInt32(checkCmd.ExecuteScalar()) > 0;
-
-            if (!exists)
-            {
-                using var insertCmd = connection.CreateCommand();
-                insertCmd.CommandText = @"
-                    INSERT INTO categories (id, name, code_prefix, color, icon, sort_order)
-                    VALUES ($id, $name, $prefix, $color, $icon, $sort);";
-                insertCmd.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
-                insertCmd.Parameters.AddWithValue("$name", name);
-                insertCmd.Parameters.AddWithValue("$prefix", prefix);
-                insertCmd.Parameters.AddWithValue("$color", color);
-                insertCmd.Parameters.AddWithValue("$icon", icon);
-                insertCmd.Parameters.AddWithValue("$sort", sort);
-                insertCmd.ExecuteNonQuery();
-            }
-        }
     }
 }

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react'
 import { ConfigProvider, theme } from 'antd'
 import { Layout } from './components/Layout'
 import { LoginPage } from './features/auth/LoginPage'
+import { SetupPage } from './features/auth/SetupPage'
+import { setupApi } from './api/setupApi'
 import { POSPage } from './features/pos/POSPage'
 import { ProductsPage } from './features/products/ProductsPage'
 import { InventoryPage } from './features/inventory/InventoryPage'
@@ -23,6 +25,13 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('pos')
   const [floatRequired, setFloatRequired] = useState(false)
   const [floatChecked, setFloatChecked] = useState(false)
+  // null while checking; true on a new computer that has no owner who can sign in yet.
+  const [needsSetup, setNeedsSetup] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    if (currentUser) return
+    setupApi.status().then(setNeedsSetup).catch(() => setNeedsSetup(false))
+  }, [currentUser])
 
   // Check if today's opening float has been entered (runs on login)
   useEffect(() => {
@@ -54,7 +63,11 @@ export const App: React.FC = () => {
     setFloatRequired(false)
   }
 
-  if (!currentUser) return <LoginPage />
+  if (!currentUser) {
+    if (needsSetup === null) return <div style={{ minHeight: '100vh', background: '#f8fafc' }} />
+    if (needsSetup) return <SetupPage onDone={() => setNeedsSetup(false)} />
+    return <LoginPage />
+  }
 
   // Show opening float modal — mandatory, no skip
   if (floatChecked && floatRequired) {
